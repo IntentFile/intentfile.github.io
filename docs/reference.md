@@ -89,6 +89,7 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [`exports`](/spec/glue#exports-a-file-in-an-exacting-format-over-a-query) | a fixed-width, delimited or XML file over an entity or a report, every run recorded on a ledger entity |
 | [`rollups`](/spec/glue#rollups-denormalised-parent-totals) | counts, sums (decimal or integral columns), balance + status maintenance with one or both status seeds |
 | [`rollups[].where`](/spec/glue#which-children-count-where) | which child rows a roll-up reduces - `{ field, op, value }` terms, `eq` / `ne`, their AND; `value: null` tests for an empty property |
+| [`rollups.op: latest` / the carried columns](/spec/glue#the-newest-file-and-the-columns-a-child-carries) | the `of` value of the child with the newest `by`; `of` / `by` / `where` also read a file child's metadata and an audited child's audit columns |
 | [`settlements`](/spec/glue#settlements-payment-allocation) | auto-allocation of payments across open invoices |
 | [`expansions`](/spec/glue#expansions-child-rows-from-a-date-span) | generated child rows per day / week / month |
 | [`generates`](/spec/glue#generates-create-from) | one-click document-from-document cloning |
