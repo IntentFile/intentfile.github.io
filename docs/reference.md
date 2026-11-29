@@ -36,6 +36,7 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [`checks: duplicate` + `status` + `among`](/spec/entities#duplicate-with-a-status-gate-refused-at-the-move-into-a-status) | a duplicate refused at the move into a status, counting only rows in the listed statuses |
 | [`checks: kind: guard`](/spec/entities#kind-guard-a-precondition-over-an-aggregate) | a precondition over an aggregate: block, mark for a task, or reject |
 | [`checks: kind: exists`](/spec/entities#kind-exists-a-write-that-needs-a-matching-row-of-another-entity) | a write refused unless a row of another entity - of this file or a `uses:` model - carries the values `match` reads off the record; a null value skips it |
+| [`checks: kind: notExists`](/spec/entities#kind-notexists-a-status-move-refused-while-a-matching-row-of-another-entity-exists) | a status move refused while a row of another entity matches; `{count}` in the message |
 | [`immutableWhen` / `immutable`](/spec/entities#immutablewhen-immutable-user-write-immutability) | reject user writes in a status / append-only |
 | [`lifecycle`](/spec/entities#lifecycle-the-legal-status-graph) | the whole legal status graph, enforced on every status write |
 | [`phases`](/spec/entities#phases-a-moment-an-enrichment-announces) | the enrichment moments an entity announces, so a silent write has a channel a consumer can bind |
