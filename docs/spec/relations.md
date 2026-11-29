@@ -38,7 +38,7 @@ Composition is ownership: the child is a detail of its master, with a NOT NULL k
 ```
 
 - **`cascade`** (the default) — the children go with the master, and each child's deletion is a deletion in full: its own composition children with it (a chain of any depth unwinds), its deletion observed by the reactions bound to it, so aggregates and roll-ups over the child relinquish what they counted. The master's deletion and the children's are one atomic unit.
-- **`refuse`** — the master's delete is rejected while any child of that relation exists, naming both entities. Nothing is deleted; the master becomes deletable once the children have been removed deliberately.
+- **`refuse`** — the master's delete is rejected while any child of that relation exists, naming both entities. The message is resolved for the reader's language like a check message, with both entities named by their translated labels, and it carries its translation key and parameters. Nothing is deleted; the master becomes deletable once the children have been removed deliberately.
 
 ::: info Normative
 A conforming generator must, for every composition, either delete the children with the master or reject the master's deletion — the default is `cascade`, whether or not the key is authored, because it is what composition means. Both outcomes must hold for **every** writer that can delete the master, not only for a delete arriving over a generated interface: a reaction, a scheduled write and a cascade from a further master reach the same rows. `whenMasterDeleted` is valid only on a `composition: true` to-one, and only on the entity's first composition (its composition parent); anywhere else, and for any value other than `cascade` or `refuse`, it is an error.
@@ -61,6 +61,12 @@ A conforming generator must, for every composition, either delete the children w
 ```
 
 - **`function: EntityStatus`** marks the relation as the entity's managed status badge; `init:` seeds its default at the database level (a race-free start). This relation is what [`immutableWhen`](/spec/entities#immutablewhen-immutable-user-write-immutability), [`transitions`](/spec/glue#transitions-guarded-status-flips) and [`postings`](/spec/glue#postings-source-document-to-ledger) key on.
+- **`init: { flag: <field> }`** defaults a to-one relation to the target row holding the named `single` boolean, instead of a fixed record - a document's default company, base currency or default payment method is the row the user has flagged, not the row with id 1: `- { name: Company, kind: manyToOne, to: Company, init: { flag: base } }`. A create that leaves the relation unset takes the holder at the moment of the create, the create form preselects it, moving the flag moves the default for later records, and with no holder the relation stays empty (a `required` one is then refused as missing).
+
+::: info Normative
+For a to-one relation declaring `init: { flag: <field> }`, a conforming generator must, on a create that leaves the relation unset, set it to the target record whose `<field>` is `true` at the time of the create, within the same write, and must leave it unset when no target record holds the flag. It must not emit a fixed default for the relation's storage. A generated create form must preselect the holder when it opens. `<field>` must be a `boolean` of the target with a `single` that is not scoped by `per`; any other field, a scoped flag, a mapping without `flag`, and the form on a `function: EntityStatus` relation are authoring errors. A model declaring no `init: { flag: }` must generate as before.
+:::
+
 - **`dependsOn`** links one dropdown to another: `filterBy` narrows the options to those matching the parent selection; `valueFrom` copies a value from the referenced record (a snapshot).
 - **Conditional source** (field only): `valueFrom` may be `{ by: <path>, cases: { <literal>: <property> }, default: <property>? }` — the copied property is picked by a classifier resolved from the `by` path: an own property, a one-hop `<Relation>.<property>` (the related record is fetched), or — on a document item — a path starting at the composition parent relation, i.e. the open document header. No matching case and no `default` = no copy.
 
@@ -194,6 +200,41 @@ entities:
 
 ::: info Normative
 A cross-model relation must be `manyToOne` / `oneToOne`, its `model:` must be listed in `uses:`, and it **cannot** be `composition: true` — a detail cannot be owned across models. The consumer stores a projection of the owner entity so the FK dropdown resolves against the owner's live service.
+:::
+
+### A dependency that may be absent — `optional`
+
+A model may use another for one feature only - expense lines billed to a project - while some
+applications ship it without the other model. Marking the `uses:` entry `optional: true` lets the
+model be generated either way: where the other model is available it means what a `uses:` entry
+always meant; where it is not, the model is generated without it and without everything that
+depends on it, and the generator says what it left out.
+
+```yaml
+uses:
+  - { model: projects, optional: true }
+```
+
+Left out where the optional model is absent: the relations to it, every list item naming it by its
+alias (an `exists` / `notExists` check, a `related` register, a `generates`, a roll-up, a schedule, a
+report's union member), and every construct naming such a relation by a path from its own entity -
+the entity's `order`, `list` and `subtitle` entries and checks, a form's fields, a roll-up `via` it,
+and a report, which goes whole.
+
+::: info Normative
+`optional`, when present, MUST be a boolean; omitted, it is `false`. A relation whose `model:` is
+an optional entry MUST NOT be `required: true`, part of a `unique` key or the `per` of a number
+series. A generator MUST treat an optional model as ABSENT when, at generation, it cannot read
+that model's generated definition, and MUST then generate the declaring model exactly as if it
+declared none of: the `uses:` entry; every list item whose `model`, `uses` or `fromUses` names
+the entry; every relation to the model; and every `order`, `list` or `subtitle` entry, check,
+form field, roll-up `via` and report that names such a relation by a path walked from its own
+entity over relations of the same model. A check that stays MUST keep the message translation key
+it has when nothing is left out. The generator MUST report what it left out, and MUST NOT emit
+anything that refers to the absent model. A model that would not be valid with its optional
+entries left out this way MUST be rejected at parse time, whether or not the models are
+available. Where an optional model is available, a generator MUST treat the entry as a `uses:`
+entry without `optional`.
 :::
 
 ### One shared shell — contributions, not app-hopping
