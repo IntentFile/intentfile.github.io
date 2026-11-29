@@ -38,6 +38,7 @@ fields:
 | `length` | column length for string types |
 | `pattern` | an input-format regular expression the value must match (string / text fields only) |
 | `normalize` | the transforms that bring a `string` / `text` value to its stored form before the length check, `pattern` and `checks` read it - `trim`, `strip: "<characters>"`, `upper`, `lower`, `emptyToNull` (see [normalize](#normalize-the-stored-form)) |
+| `patternMessage` | what a value off the field's `pattern` is refused with, instead of the generic sentence quoting the regex: written in the default language and translated like a check message, `{label}` (the field's caption) and `{pattern}` interpolated; shown on the server's refusal, which names the field, and as the form input's hint. Requires `pattern` |
 | `defaultValue` | the field's default: the column default, the reason a `required` field is not demanded from the caller, and the value a **new** row is seeded with in the UI (see [Field defaults](#defaultvalue-field-defaults)) |
 | `unique` | a UNIQUE constraint (e.g. a code or business key); `{ ignoreCase: true }` on a `string` / `text` field refuses a value another record holds in any letter case (see [unique: ignoreCase](#unique-ignorecase-a-key-in-any-letter-case)) |
 | `label` | what the field is called in the UI, replacing the humanized name (see [what a field is called](#label-countrylabels-what-a-field-is-called)) |
