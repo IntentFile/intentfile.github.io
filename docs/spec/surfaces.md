@@ -31,6 +31,20 @@ entities:
 A scope's safety is by **construction, not by a filter**: the scoped controller only ever queries the caller's own rows, and a sensitive field is on an allow-list the scoped serialiser never includes. A field hidden only in the UI is cosmetic; `sensitive` is a server-side guarantee.
 :::
 
+### owner — a Mine filter on the regular list
+
+A to-one relation to an `identity`-declaring entity MAY declare `owner: true`. The entity's regular list then offers **All** and **Mine**, Mine showing the rows whose relation names the caller's identity record — a sales rep's own quotations, an agent's own tickets — beside the rows the rep's role already lets them read:
+
+```yaml
+- { name: SalesRep, kind: manyToOne, to: Employee, owner: true }
+```
+
+Unlike `personal:`, `owner:` adds no surface: it is a filter on the regular one, not a scope. The regular surface's roles decide what the caller may read, and Mine narrows that. A relation may carry both keys, when the owner also needs the personal surface.
+
+::: info Normative
+`owner: true` MUST be accepted only on a `manyToOne` or `oneToOne` relation whose target declares `identity`, at most once per entity; on a `subset`, a `manyToMany`, a second owner relation and a target without `identity` it MUST be reported as an authoring error (for a target owned by another model, at generation). A conforming generator MUST let the regular list, its count and its search be narrowed to the rows whose owner relation is the caller's identity record, resolved as the personal surface resolves it; a caller whom no identity record maps owns no row, so the narrowed list MUST be empty and its count 0. The narrowing MUST apply after the regular surface's role gate and MUST NOT widen what it lets through. The regular list page MUST offer the choice between all rows and the caller's own, all rows being the default. `owner` MUST NOT scope a write or add a surface, and an entity without an owner relation MUST generate byte-identical output.
+:::
+
 A user task can also be routed to the record owner's inbox with the literal `assignee: personal`, which resolves the owner through the `personal:` relation, or to whoever a relation walk off the record names — `assignee: { path, fallback }`, whose walk likewise ends at an `identity`-declaring entity (see [processes](/spec/processes#task-assignment)).
 
 ## permissions
@@ -42,6 +56,27 @@ permissions:
 ```
 
 Generates a deduplicated set of **roles**. It deliberately does **not** emit URL-shaped access rules — those belong to whichever downstream template materialises the UI, because only that template knows the paths it publishes. The `can: [Resource:action]` tokens are an authoring hint to those downstream generators about which actions each role may invoke.
+
+The roles a file authors are the roles its people are given. The roles a downstream generator derives for a resource that no grant names are not.
+
+::: info Normative
+A conforming generator MUST declare every role a `permissions:` entry authors as one a person may be given, with its `description`, and MUST NOT mark so a role it derives for a resource that no grant names. A deployment that manages the roles of its people MUST offer the marked roles, MAY add roles of its own, and MUST refuse any other role it is asked to give. The mark grants nothing: what a role may reach is still decided by its `can:` tokens. A role of the deployment itself is never offered to a person through the application.
+:::
+
+A resource a grant names is gated by the roles the file authors for it, in place of the roles a generator derives for a resource that no grant names. A grant that only adds a role, and leaves the gate otherwise as it is, is declared `additive`:
+
+```yaml
+permissions:
+  - { role: Employee, can: [LeaveType:read], additive: true }
+```
+
+`LeaveType` is then read by its derived read and write roles and by `Employee`, and written by its derived write role. Only `Employee` is a role the file authors, so only it is offered to a person; the derived roles keep working for the machine clients that hold them. Without the key the file would have to author the derived role names itself to keep them, which turns them into roles offered to people.
+
+An additive entry never removes a role from a gate: whether a resource keeps its derived roles, and whether it takes the roles a deployment adds to every gate (an entry declaring `exclusive: true` keeps those off the resources it binds), is decided by the other entries alone. A resource a generator derives no role for (an export) has nothing to keep, so the roles of the entries naming it are its gate, additive or not.
+
+::: info Normative
+A `permissions` entry declaring `additive: true` MUST add its role to the gates of every resource it binds - the read gate for a read action, the write gate and the read gate for a write action - and MUST NOT remove a role from them. A resource that only additive entries bind MUST keep the roles a generator derives for it as its gate, declared and not marked as roles a person may be given. A resource that another entry also binds is gated by that entry's roles and the additive role; a resource an `exclusive` entry binds stays closed to the roles a deployment adds to every gate. A composition child with no grants of its own follows its master's gate, the added roles included, and an additive entry binding the child itself adds to that gate. Every generated surface that reads the resource's gate MUST admit the added role. An entry declaring both `additive: true` and `exclusive: true` MUST be reported as an authoring error.
+:::
 
 ## See also
 
