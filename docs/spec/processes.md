@@ -198,6 +198,21 @@ Every segment of `path` is a **to-one relation** — the first of the trigger en
 
 `fallback` is **required** and names the candidate group. The walk is resolved when the task is reached, not when the process starts — so a relation an earlier step of the same process set is visible — and when it resolves to nobody (a null hop, a missing record, a blank identity) the task is created **unassigned** and the fallback group can still claim it. That is what makes the unresolvable case total: a resolver path can never mint a task nobody can see.
 
+### onClaim / onUnclaim - hold the record while its task is claimed
+
+A process started when a document is created reaches its first user task while the document is still in the status it was created in, so a `forbidWhen: "SalesOrder.Status != DRAFT"` on its lines freezes nothing while the approver decides. `onClaim` and `onUnclaim` move the trigger record while the task is claimed:
+
+```yaml
+- { name: confirm, kind: userTask,
+    args: { assignee: approver, form: ConfirmSalesOrder,
+            onClaim:   { setRelationField: Status, value: SUBMITTED },
+            onUnclaim: { setRelationField: Status, value: DRAFT } } }
+```
+
+When the task is claimed, by whatever path, the record moves to the `onClaim` value; when it is unclaimed, back to the `onUnclaim` value, and the author can change it again. A task created already assigned counts as claimed from its creation. Each move happens only from the other value, so a task passing from one claimant to another does not move the record, and a record another writer has moved meanwhile is left as it is. The record's lifecycle judges both moves, and a refused move fails the claim. A task that holds its record cannot be completed while nobody has claimed it.
+
+The two are declared together, each `{ setRelationField, value }` on the same to-one relation of the trigger record, with different values (a seeded name or a record id). On the lifecycle status, the lifecycle must declare both edges - here DRAFT to SUBMITTED and back. A task that leaves without completing (a boundary timer, a cancelled instance) does not move the record back.
+
 ## forms
 
 ```yaml
@@ -213,6 +228,25 @@ Generates one form per `forms[]` entry. Controls are typed by looking each field
 A `relation.field` entry reads a field of a one-hop to-one relation, read-only — the related record is loaded *for* the form rather than typed into it. The relation may be **cross-model**, which is what lets a document's form show a field of the entity another module owns: an invoice's Send form showing the customer's address, so the clerk sees an empty one before pressing Send. It is the same one-hop path a [notify](/spec/glue#notifications) recipient takes; the relation's `model:` must be declared in [`uses`](/spec/relations#reuse-dont-redefine--uses), and the referenced field is checked against the **owner's** model when the application is generated.
 
 A conforming generator MUST report a field the owner model does not declare rather than dropping the control: a control bound to a value nothing ever provides looks exactly like a record that has no value.
+
+### items — the lines of the record
+
+A task form may show the **lines** of the record it is about - the rows of a composition child of `forEntity` that reference the record - as a read-only table under its fields, so the approver of an invoice sees what is billed and not only the total:
+
+```yaml
+forms:
+  - name: ApproveSalesInvoice
+    forEntity: SalesInvoice
+    fields: [number, Customer, total]
+    items: { entity: SalesInvoiceItem, fields: [name, quantity, price, total] }
+    actions: [approve, reject]
+```
+
+`items.entity` names the child, `items.fields` its own fields, one column each, each value presented as the same field is on the form. The rows are read when the form is opened, so the approver sees the lines as they stand, including those added after the process started - and they are read with the approver's own access, through the gate that governs reading the child's rows anywhere else.
+
+::: info Normative
+A `forms` entry declaring `items:` MUST be refused unless it declares `forEntity`, `items.entity` is a composition child of `forEntity` declared in the same model through a `manyToOne` composition relation, `items.fields` lists at least one field and every entry is a field the child declares itself, and the form is the form of a user task in processes that are all triggered on `forEntity`. A conforming generator MUST render the lines read-only, one column per listed field in order, each value presented as the same field is presented on the form. The rows MUST be the child's rows referencing the task's record, read when the form is opened, and MUST be read with the access of the person opening it, through the same gate that governs reading the child's rows elsewhere: a person who may not read them MUST NOT be shown them, and the form MUST NOT widen that gate. A form declaring no `items:` MUST generate exactly as before.
+:::
 
 ## actions — custom buttons
 
