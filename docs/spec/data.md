@@ -96,10 +96,22 @@ entities:
 
 The set of languages the whole stack supports is a platform concern, never defined per module. The top-level `languages:` only declares which languages this module provides.
 
+A data language is named by its two-letter lower-case code, the same code everywhere: in `languages:` and in a translation seed's `language:`. It is the code a reader's requested language is reduced to (`bg-BG` reads as `bg`), so a code of another shape would either fail to load or never be matched.
+
+::: info Normative
+A `languages:` entry and a translation seed's `language:` MUST be an ISO 639-1 language code: two lower-case letters. Any other value - a locale tag, an upper-case code, a three-letter code - is an authoring error naming where it is written and the value.
+:::
+
 A [report](/spec/presentation#reports) reads the same data, so it reads it in the same language: a column bound to a translatable property is shown translated, whether the report is rooted at the multilingual entity or reaches it through a relation. A report grouping by a multilingual nomenclature therefore shows the same term as the pages beside it — before this was stated, a status column could read `DRAFT` next to a list reading the translated word, from the same record.
 
 ::: info Normative
 Every read of a translatable property of a `multilingual: true` entity is served in the caller's requested language, and a report column bound to such a property is such a read. What a report **matches** is unaffected: a report's `filter:`, its [`scope`](/spec/presentation#lifecycle-scope) and any condition applied to it are evaluated against the stored, untranslated values — so translating content can never change which rows a report returns, only how they read. A property with no translation for the requested language, and a caller who requested none, both read the stored value.
+:::
+
+A record has at most one translation per language, and the language is stored as its lower-case code, the one a translation seed declares. Every read of the entity, a search in the reader's language and a report all rely on it, so it holds for whatever writes the translations, not only for the seeds. A translation loaded as `BG`, or a second `bg` translation of the same record, would otherwise read on the form and be missed or counted twice by the report beside it, with no error anywhere.
+
+::: info Normative
+A conforming generator MUST declare on the translation storage of a `multilingual: true` entity that a record has at most one translation per language and that a translation's language is stored as a lower-case code, so that the storage refuses a translation breaking either, whichever writer supplies it. An application deployed before this rule MUST NOT fail to upgrade because its stored translations break it, and its stored translations MUST NOT be changed by the upgrade: the rule is enforced once they comply, and until then the reason it is not enforced MUST be reported.
 :::
 
 A read in a translated language shows the translation, so what a reader sends back is the translation, not the record's own value. A write made in that language must not store it as the record's own value: a reader who changed only the price of a unit of measure would otherwise replace its stored name with the translation they were shown, for every reader.
