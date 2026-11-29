@@ -37,10 +37,14 @@ fields:
 | `required` | NOT NULL; the generated required-value validation keys on this. A field that also carries a default (`defaultValue`, or `init` on a relation) is NOT demanded from the caller - the default satisfies it |
 | `length` | column length for string types |
 | `pattern` | an input-format regular expression the value must match (string / text fields only) |
+| `normalize` | the transforms that bring a `string` / `text` value to its stored form before the length check, `pattern` and `checks` read it - `trim`, `strip: "<characters>"`, `upper`, `lower`, `emptyToNull` (see [normalize](#normalize-the-stored-form)) |
+| `patternMessage` | what a value off the field's `pattern` is refused with, instead of the generic sentence quoting the regex: written in the default language and translated like a check message, `{label}` (the field's caption) and `{pattern}` interpolated; shown on the server's refusal, which names the field, and as the form input's hint. Requires `pattern` |
 | `defaultValue` | the field's default: the column default, the reason a `required` field is not demanded from the caller, and the value a **new** row is seeded with in the UI (see [Field defaults](#defaultvalue-field-defaults)) |
-| `unique` | a UNIQUE constraint (e.g. a code or business key) |
+| `unique` | a UNIQUE constraint (e.g. a code or business key); `{ ignoreCase: true }` on a `string` / `text` field refuses a value another record holds in any letter case (see [unique: ignoreCase](#unique-ignorecase-a-key-in-any-letter-case)) |
 | `label` | what the field is called in the UI, replacing the humanized name (see [what a field is called](#label-countrylabels-what-a-field-is-called)) |
 | `countryLabels` | label variants resolved from the tenant's country rather than the reader's language (see [what a field is called](#label-countrylabels-what-a-field-is-called)) |
+| `labels` | on a `boolean` field, the words its two values read as (see [what a boolean reads as](#labels-what-a-boolean-reads-as)) |
+| `emptyText` | the text an empty value reads as wherever the field is shown (see [what an empty value reads as](#emptytext-what-an-empty-value-reads-as)) |
 | `visibleTo` | an allow-list of roles that may read the field, enforced where the data leaves the server (see [Role-scoped field visibility](#role-scoped-field-visibility-visibleto)) |
 | `precision` / `scale` | override the decimal default (16, 2) |
 | `readOnly` | rendered read-only in the UI (e.g. a calculated total) |
@@ -59,7 +63,17 @@ fields:
 Generators map each logical type to a physical column type. `text` is a large-object column; `uuid` is a 36-character string. `month` (a `YYYY-MM` value) and `week` (a `YYYY-Www` ISO-week value) are stored as short strings and render as month / week pickers.
 
 ::: info Normative
+A generator MUST refuse, as invalid input naming the field, a `month` value that is not `YYYY-MM` with a month from `01` to `12`, and a `week` value that is not `YYYY-Www` with a week from `01` to `52`, or `53` in a year that has a 53rd ISO week. A blank value on an optional field is no value, and nothing is normalised into the shape (`2026-5` is refused, not rewritten). The type fixes the shape, so `pattern` and `format` stay authoring errors on these types.
+:::
+
+::: info Normative
 **Primary keys must be an integer type** (`integer` / `int` / `long`). A non-integer auto-increment column is invalid, so a `uuid` or string primary key is rejected. `uuid` is valid for non-PK fields.
+:::
+
+A `uuid` field is the record's stable external identity — the value prints, exports and integrations match on — so its value is the server's to issue: a client never chooses it.
+
+::: info Normative
+On a create through the generated application's API, on every surface that accepts one, a conforming generator MUST ignore a value the client sends for a non-key `uuid` field, without refusing the create, and MUST store a freshly drawn UUID. An update MUST keep the stored value. A writer inside the application that creates the record — a create-from, a posting, an import, an inbound message, hand-written code — MUST receive a drawn UUID unless its declaration maps a value into the field, and data loaded below the application, such as seed data or a migration, MUST keep the UUID it carries. The field MUST need no declaration beyond `type: uuid`.
 :::
 
 ### Entity-level attributes
@@ -110,6 +124,45 @@ The clone is built in this order: the built-in drops (primary key, audit columns
 
 Invalid, and reported when the model is read: a `reset` or `defaults` name that is not a field or a to-one relation of the entity; a name that is one of the built-in drops, which the *Duplicate* decided long before reading this block; the same name in both keys; `now` on a property that is not a `date`, `month` or `week`; a `reset` of a required value the create cannot fill on its own - a field with neither a `defaultValue` nor a create-time rule, or a to-one relation that declares no `init:` - which would make every copy fail; and a `duplicable` value that is neither `true`, `false` nor a mapping.
 
+## normalize — the stored form
+
+A `pattern` judges the value it is given. Where people type one value several ways - a phone number
+with spaces or dashes, an IBAN in lower case - declare the form it is stored in, and the pattern
+judges that:
+
+```yaml
+- { name: phone,     type: string, length: 20, normalize: [strip: " -()"], pattern: '^\+[1-9][0-9]{6,14}$' }
+- { name: iban,      type: string, length: 34, normalize: [strip: " ", upper] }
+- { name: code,      type: string, length: 10, normalize: lower }
+- { name: vatNumber, type: string, length: 20, unique: true, normalize: [trim, emptyToNull] }
+```
+
+`normalize` is one transform or a list of them. `trim` removes leading and trailing whitespace;
+`strip` removes every occurrence of each character it lists; `upper` and `lower` fold the case;
+`emptyToNull` stores a blank result as no value. They apply in that order - trim, strip, the case
+fold, `emptyToNull` - whatever order they are written in. A form applies the same step when the input
+loses focus, so the user sees the stored form before saving.
+
+An optional `unique` field needs `emptyToNull`. A uniqueness key lets any number of rows hold no
+value, but it compares an empty string like any other value, so without it the second record saved
+without a value is refused as a duplicate.
+
+::: info Normative
+`normalize` MUST be accepted on a `string` or `text` field only. A conforming generator MUST apply
+its transforms in the fixed order trim, strip, case fold, `emptyToNull`, on every write of the record
+through the generated application, so that every writer stores the same form, and MUST apply them
+before the length check, `pattern` and `checks` read the value: each of them judges the value as it
+will be stored. A value the transforms leave non-matching is still refused by `pattern`. A generated
+form MUST apply the same transforms when the input loses focus.
+`emptyToNull` MUST store a blank result - empty, or made only of whitespace, Unicode space separators
+or zero-width characters - as no value (null), and the uniqueness key, `pattern` and `checks` MUST
+read that no value.
+A generator MUST reject as an authoring error: `normalize` on any other type; an empty list; a
+transform listed twice; `upper` together with `lower`; a `strip` with no characters; an argument on
+`trim`, `upper`, `lower` or `emptyToNull`; an unknown transform; and `emptyToNull` on a `required`
+field. A field declaring no `normalize` MUST generate byte-identical output.
+:::
+
 ## label / countryLabels — what a field is called
 
 A field's caption is the humanized form of its name, which is right most of the time and cannot
@@ -154,6 +207,88 @@ the humanized name, so a model declaring neither behaves as before.
 A `countryLabels` key that is not a country MUST be rejected - it can never match a tenant, and
 would leave the base label rendering with nothing reported. A blank `label:`, and a variant with no
 label, MUST be rejected for the same reason.
+:::
+
+## unique: ignoreCase — a key in any letter case
+
+`unique: true` compares a value exactly, so `QALT1` and `qalt1` are two values. A login name or an e-mail address is one value in any letter case; declare its key so:
+
+```yaml
+- { name: username, type: string, length: 64,  unique: { ignoreCase: true } }
+- { name: email,    type: string, length: 320, format: email, unique: { ignoreCase: true } }
+```
+
+A value another record holds in any letter case is refused, as an exact repeat is. The stored value keeps the case it was written in; storing it lower-cased is `normalize: lower`, the explicit choice where the spelling does not matter. `unique: true` is the same as `unique: {}`.
+
+::: info Normative
+`unique` MUST accept `true`, `false` or a mapping; a mapping MUST make the field unique, and `unique: true` MUST mean the same as an empty mapping. `ignoreCase: true` on a field that is not `string` or `text`, and an unknown key inside the mapping, MUST be reported as authoring errors. With `ignoreCase: true`, a conforming generator MUST refuse a write that gives the field a value another record holds when both are compared ignoring letter case and leading and trailing whitespace, with the refusal an exact repeat gets, on every write of the record through the generated application. It MUST store the value as written, and MUST NOT refuse a record whose stored value is exactly the value being written. A field without `ignoreCase` MUST generate byte-identical output.
+:::
+
+## labels — what a boolean reads as
+
+A boolean value is shown as words, never as `true` / `false`. Without a declaration they are the
+application's shared Yes / No, translated like any other label. Many fields are not a yes/no
+question, and name their own:
+
+```yaml
+fields:
+  - { name: active, type: boolean, labels: { true: Active, false: Inactive } }
+  - { name: base,   type: boolean, labels: { true: Base,   false: Additional } }
+```
+
+The words are written in the default language, as `label:` is, seed the default-language catalog
+next to the field's label, and are translated by the language catalogs the same way. A word YAML
+reads as a boolean itself - `Yes`, `No`, `On`, `Off`, `True`, `False` - is quoted.
+
+::: info Normative
+A boolean value MUST NOT be shown as its raw `true` / `false`: wherever it is shown - a list cell, a
+record's details, a filter's options and its applied-filter text, a form's value options, an export -
+it MUST read as words. A field's `labels: { true: <word>, false: <word> }` gives the words; without
+it they are the application's shared Yes / No. The words MUST seed the default-language catalog next
+to the field's label, and resolve from the reader's language catalog, then the declared word, then
+Yes / No.
+`labels:` on a field that is not a `boolean`, a `labels:` missing `true` or `false` or carrying any
+other key, and an unquoted word that YAML loads as a boolean MUST be rejected. The words never change
+what is stored or filtered on, and a field declaring no `labels:` MUST generate as before, apart
+from its values reading as Yes / No.
+:::
+
+## emptyText — what an empty value reads as
+
+For many fields an empty value means something: a loan limit with no value is *no limit*, a
+membership with no expiry date *never* expires, a nickname nobody chose is *not set*. Shown as a
+placeholder mark, or left out of a details block that lists only filled values, the meaning is lost -
+a reader cannot tell "no limit" from "not loaded" - and a sentinel value (`-1`, `9999-12-31`) has to
+be known by every rule, check and report. State it instead:
+
+```yaml
+fields:
+  - { name: maxLoans,  type: integer, readOnly: true, label: Loan limit, emptyText: No limit }
+  - { name: expiresOn, type: date, label: Membership expires, emptyText: Never }
+  - { name: nickname,  type: string, length: 40, emptyText: Not set }
+```
+
+The text is what the record page, its details, the list cells and record sheet, collection panels,
+related-records registers and the subtitle or summary line print for an empty value; a details block
+always shows the field's row. On the create and edit forms it is the placeholder of the field's
+free-text or number input, telling the editor what leaving it empty means. It is written in the
+default language, as `label:` is, and translated the same way. Nothing is stored: the data, the REST
+answers, exports and prints are unchanged.
+
+::: info Normative
+Wherever a conforming generator shows a field's value as a value - a record's page and its details,
+a list cell, a list's record sheet, a collection panel or related-records register, a record's
+subtitle or summary line - an empty value (none, a blank text, an empty list) of a field declaring
+`emptyText: <text>` MUST read as that text. A details block that otherwise shows only filled values
+MUST show the row of such a field. The text MUST be the placeholder of the field's free-text or
+number input on the create and edit forms, and MUST NOT be stored. It MUST seed the default-language
+catalog next to the field's label and resolve from the reader's language catalog, then the declared
+text. A field the reader may not see MUST NOT show its text. The text MUST NOT change what is stored,
+served, exported or printed.
+A blank `emptyText:`, and `emptyText:` on a `boolean`, a `uuid`, the primary key, a `required`
+field, a document `number:`, a `placement: hidden` field, an `aggregate` field, the document title or
+a chat message body, MUST be rejected when the model is read. A model declaring no `emptyText:` MUST
+generate as before.
 :::
 
 ## unique — a business key over more than one field
@@ -273,6 +408,12 @@ entities:
 
 The implementation lives in the project's **custom** (escape-hatch) folder, never in the generated folder. For document numbers, use the first-class [`number`](#document-numbering) attribute instead of a calculated action.
 
+A calculated action is part of the record a write would store, so the write's [checks](#checks-declarative-validations) see what it derives - a `duplicate` over a field an action fills is asked on a create that left the field out. The action is therefore a computation, not a side effect.
+
+::: info Normative
+A generator MUST evaluate the create-time and update-time checks against the record with its calculated actions applied, as with its calculated expressions, in declaration order, an action taking precedence over an expression on the same slot; the submitted record MUST NOT be changed by that evaluation. An action MAY be invoked more than once for one write, and for a write that is then refused, so it MUST compute its value from the record and change nothing else: no write, no message, no number drawn from a series.
+:::
+
 ## Document numbering
 
 `number:` turns a string field into a platform-numbered document field. The platform owns a **gap-free sequence per series** and stamps the field automatically - no hand-written number generator. The intent declares only a **reference to a series** - never how the number looks.
@@ -292,7 +433,7 @@ The implementation lives in the project's **custom** (escape-hatch) folder, neve
 
 - **`series`** (mandatory) — the sequence identity. Give several document types the **same series** to share one running number (a sales invoice, a credit note and a debit note drawing from one legal range).
 - **`per`** (optional) — a to-one relation of the entity whose value **partitions** the series: each partition value owns its sequence, prefix and width. The canonical use is `per: Company` — two legal entities in one deployment each owe their own sequential range and must never share a counter. Identical numbers across partitions are correct (a number must be unique within a company's book, not across companies). The partition selects which sequence to draw from; its value never appears in the number. A status relation cannot partition a series.
-- **`stampOn`** — `create` stamps the real number on insert; `issue` puts a placeholder on the field at create and stamps the real number when the process reaches the wired step. Stamping is **idempotent** - re-issuing after an amend keeps the same number.
+- **`stampOn`** — `create` stamps the real number on insert; `issue` puts a placeholder on the field at create and stamps the real number when the process reaches the wired step, or when a transition declaring [`stamp: number`](/spec/glue#stamp-the-transition-issues-the-document-number) moves the record. Stamping is **idempotent** - re-issuing after an amend keeps the same number.
 
 ### The series is configuration, not model
 
@@ -372,6 +513,250 @@ The **language** a copy is minted in is a knob on the snapshot child — `langua
 
 The two knobs are mutually exclusive. Absent both — or when the resolved value is blank — the mint falls back to the first entry of the application's configured language set, resolved at mint time. An unresolvable `languageFrom` path is a generation error, never a silent wrong-language copy. Interactive printing is a separate concern: the print action always renders **live** current data in the language the user picks, while the snapshot panel serves the frozen issued copies — the two coexist on the document's page.
 
+## share — an issued document through a link
+
+A customer or a supplier has no account in the application, and a document they must read cannot
+always travel as a mail attachment: a link is what goes through a messenger or a text message, and
+what a mail body can carry instead of a large file. `share:` on a document entity declares that the
+**issued copy** of its records may be opened through a link a user creates on the record and sends
+on:
+
+```yaml
+- name: SalesInvoice
+  function: Document
+  share:
+    when: "status == ISSUED"      # required - only a record in this state can get a link
+    copy: SalesInvoiceCopy        # required - the function: Snapshot child whose stored file is served
+    roles: [SalesInvoiceShare]    # required - who may create and revoke links; [] admits nobody
+    expiresAfterDays: 0           # optional - 0 (the default) = permanent
+    expiry:                       # optional - the first entry the record meets sets the life
+      - { when: "Customer.Kind == 2", days: 30 }
+```
+
+| Key | Meaning |
+| --- | --- |
+| `when` | required - a record condition (`<property> ==\|!= <literal>`, a status by its seeded name); only a record in this state can have a link |
+| `copy` | required - the [`function: Snapshot`](#attachments-and-snapshots) composition child of this entity whose stored file a link serves |
+| `roles` | required - the roles, declared under [`permissions`](/spec/surfaces#permissions), that may create and revoke links; an empty list admits nobody, the administrator included |
+| `expiresAfterDays` | optional - the life of a new link in whole days, 0 to 3650; 0, the default, is permanent |
+| `expiry` | optional - a list of `{ when, days }`: a link created while the record meets an entry's `when` lives that entry's `days` (the first that holds); `expiresAfterDays` otherwise - see *Life by record* below |
+
+**Life by record.** One life for every link of an entity is often wrong: the same invoice type is addressed to a
+business, whose link may stay, and to a private individual, whose document carries a home address
+and should not be reachable for ever. `expiry` reads the life from the record. Each entry pairs a
+condition with a number of days; when a link is created, the first entry whose condition holds for
+the record gives the link its life, and `expiresAfterDays` covers every record no entry matches.
+The condition is one `<property> ==|!= <literal>` term or a list of them, all of which must hold,
+over the record's own field or to-one, or one hop away over a to-one relation - such as the
+customer's kind, whose target may belong to another model (a nomenclature seeded there is named by
+its numeric id). The life is fixed when the link is created and stays with the link.
+
+Sharing is declared, never configured. The entities whose documents an anonymous reader may ever
+receive are exactly those that carry a `share:` block, so the question is answered by reading the
+intent; an entity without the block has no links and no way to get one.
+
+- **A link exists only because a user created it** on a record that is in the `when` state and has
+  a stored copy. Issuing the document, or minting its copy, creates none.
+- **The link carries a random token** unrelated to any identifier of the record. Only a hash of it
+  is stored, and the link is disclosed once, when it is created.
+- **A link serves one stored file, fixed when the link is created**: the record's newest copy at
+  that moment. Opening it serves that file and nothing else - never the live record, a new render,
+  another file or a listing. What the reader sees is what was issued; a copy minted later, after
+  an amendment, is reached only through a new link. A stored PDF is displayed inline; a stored
+  file of any other type is sent as a download.
+- **A token that does not answer** - unknown, expired, revoked, created in another tenant - gets
+  one and the same not-found answer.
+- **A link can be revoked** at once, and may expire `expiresAfterDays` after it was created.
+- **A record that leaves the `when` state loses its links for good**, whoever moved it: a voided
+  invoice is not readable any more, and bringing the record back into the state revives none of
+  them - a new link is somebody's decision.
+- **A link records** who created it and when, who revoked it and when, how often it was opened
+  and when it was last opened. Every opening is recorded with its time, the link, the remote
+  address and the user agent.
+
+A link is a bearer credential - whoever holds it reads the document. That is why a
+[personal](/spec/surfaces#personal-and-partner-surfaces) entity (one that carries a `personal: true`
+relation, or whose composition ancestor does) cannot declare `share:`: a payslip or an employment
+contract stays behind sign-in, and a notification about it carries `{recordUrl}`.
+
+A deployment may let a tenant switch sharing off and shorten the life of new links. Neither setting
+can enable sharing for an entity that does not declare it, or lengthen a declared life.
+
+Not part of the construct: a notify placeholder resolving to a share link, payment or acceptance on
+the page a link opens, a second factor on a link, sharing a report or an arbitrary file.
+
+::: info Normative
+**Declaration.** `share:` MUST declare `when`, `copy` and `roles`; a block missing any of them MUST
+be rejected when the model is read. `when` MUST be a record condition that guards a field or to-one
+relation of the declaring entity. `copy` MUST name an entity of the same model that declares
+`function: Snapshot` and is a composition child of the declaring entity, and the declaring entity
+MUST be a printable document; any other `copy` MUST be rejected. Every entry of `roles` MUST be a
+role declared under `permissions`. `expiresAfterDays`, when present, MUST be a whole number from 0
+to 3650; omitted, it is 0. `expiry`, when present, MUST follow *Life by record*. `share:` on an entity that carries a `personal: true` relation, or whose
+composition ancestor carries one, MUST be rejected.
+
+**Opt-in.** A conforming generator MUST NOT make any file of an entity that declares no `share:`
+reachable through a share link, and MUST NOT offer a setting that does. A deployment MAY let a
+tenant disable sharing or shorten the life of new links; such a setting MUST NOT enable sharing for
+an undeclared entity or lengthen a declared life.
+
+**Creating a link.** A link MUST be created only by an explicit request of an authenticated caller
+holding one of the declared `roles`, on a record that is in the `when` state and has a stored copy;
+any other request MUST be refused. An empty `roles` list MUST admit no caller, whatever other roles
+the caller holds. Issuing a document or minting its copy MUST NOT create a link.
+
+**The token.** A link MUST carry a token of at least 128 bits drawn from a cryptographically secure
+random source, independent of every identifier of the record. Only a hash of the token MUST be
+stored, and the link MUST be disclosed once, in the answer that creates it.
+
+**Opening a link.** A link is opened at an unauthenticated URL carrying the token. The file a link
+serves MUST be fixed when the link is created and MUST be an immutable stored copy - the record's
+newest `copy` entry at that moment; a copy minted later is served only through a new link. The
+answer MUST be that file and nothing else - never the live record, a new render, another file or a
+listing. A PDF SHOULD be displayed inline, and a stored file of any other type SHOULD be sent as a
+download. A token MUST resolve only within the tenant its link was
+created in. A token that is unknown, expired, revoked, presented in another tenant, or whose file no
+longer exists MUST receive one and the same not-found answer, indistinguishable between those cases.
+Opening a link MUST NOT read or create an authenticated session and MUST NOT change any record,
+process or task. The answer SHOULD forbid caching and indexing and SHOULD withhold the referrer.
+
+**Revocation and expiry.** A caller holding one of the declared `roles` MUST be able to revoke a
+link, and a revoked link MUST stop answering immediately, on every node of a deployment and across
+restarts. A link whose life has elapsed MUST stop answering; expiry MUST be enforced by the server.
+
+**Life by record.** `expiry`, when present, MUST be a non-empty list whose every entry declares
+`when` and `days` and no other key. `when` MUST be one `<property> ==|!= <literal>` term or a list
+of them, read off the declaring entity: a field or to-one relation of the entity, or a one-hop
+`<Relation>.<field>` over a to-one relation; a term that does not resolve, walks more than one hop,
+crosses a relation that is not a to-one, or compares a literal that is not a value of the compared
+type MUST be rejected, and a status name MUST resolve against the nomenclature of the relation it
+names. `days` MUST be a whole number from 0 to 3650. When a link is created - by a user's request or
+by a notify block - its life MUST be the `days` of the first entry, in declared order, whose every
+term holds for the stored record at that moment, and `expiresAfterDays` when none does; 0 is a
+permanent link. The life MUST NOT be taken from the request, and MUST NOT change once the link is
+created. A deployment setting that shortens the life of new links MUST apply to that life exactly
+as to `expiresAfterDays`, and MUST NOT lengthen it.
+
+**Leaving the state.** A link of a record that is no longer in the `when` state MUST NOT answer,
+whatever moved the record out of it, and MUST be revoked permanently: a record that returns to the
+state MUST NOT regain it.
+
+**Audit and throttling.** An implementation MUST record who created a link and when, who revoked
+it and when, and each opening of it with its time, the link, the remote address and the user agent. The record's users holding
+one of the `roles` MUST be able to see each link's state, expiry, number of openings and last
+opening. The unauthenticated URL MUST be rate limited per remote address and per link, and an
+address that repeatedly presents tokens that do not answer MUST be refused for a time.
+:::
+
+## share — an issued document through a link
+
+A customer or a supplier has no account in the application, and a document they must read cannot
+always travel as a mail attachment: a link is what goes through a messenger or a text message, and
+what a mail body can carry instead of a large file. `share:` on a document entity declares that the
+**issued copy** of its records may be opened through a link a user creates on the record and sends
+on:
+
+```yaml
+- name: SalesInvoice
+  function: Document
+  share:
+    when: "status == ISSUED"      # required - only a record in this state can get a link
+    copy: SalesInvoiceCopy        # required - the function: Snapshot child whose stored file is served
+    roles: [SalesInvoiceShare]    # required - who may create and revoke links; [] admits nobody
+    expiresAfterDays: 0           # optional - 0 (the default) = permanent
+```
+
+| Key | Meaning |
+| --- | --- |
+| `when` | required - a record condition (`<property> ==\|!= <literal>`, a status by its seeded name); only a record in this state can have a link |
+| `copy` | required - the [`function: Snapshot`](#attachments-and-snapshots) composition child of this entity whose stored file a link serves |
+| `roles` | required - the roles, declared under [`permissions`](/spec/surfaces#permissions), that may create and revoke links; an empty list admits nobody, the administrator included |
+| `expiresAfterDays` | optional - the life of a new link in whole days, 0 to 3650; 0, the default, is permanent |
+
+Sharing is declared, never configured. The entities whose documents an anonymous reader may ever
+receive are exactly those that carry a `share:` block, so the question is answered by reading the
+intent; an entity without the block has no links and no way to get one.
+
+- **A link exists only because a user created it** on a record that is in the `when` state and has
+  a stored copy. Issuing the document, or minting its copy, creates none.
+- **The link carries a random token** unrelated to any identifier of the record. Only a hash of it
+  is stored, and the link is disclosed once, when it is created.
+- **A link serves one stored file, fixed when the link is created**: the record's newest copy at
+  that moment. Opening it serves that file and nothing else - never the live record, a new render,
+  another file or a listing. What the reader sees is what was issued; a copy minted later, after
+  an amendment, is reached only through a new link. A stored PDF is displayed inline; a stored
+  file of any other type is sent as a download.
+- **A token that does not answer** - unknown, expired, revoked, created in another tenant - gets
+  one and the same not-found answer.
+- **A link can be revoked** at once, and may expire `expiresAfterDays` after it was created.
+- **A record that leaves the `when` state loses its links for good**, whoever moved it: a voided
+  invoice is not readable any more, and bringing the record back into the state revives none of
+  them - a new link is somebody's decision.
+- **A link records** who created it and when, who revoked it and when, how often it was opened
+  and when it was last opened. Every opening is recorded with its time, the link, the remote
+  address and the user agent.
+
+A link is a bearer credential - whoever holds it reads the document. That is why a
+[personal](/spec/surfaces#personal-and-partner-surfaces) entity (one that carries a `personal: true`
+relation, or whose composition ancestor does) cannot declare `share:`: a payslip or an employment
+contract stays behind sign-in, and a notification about it carries `{recordUrl}`.
+
+A deployment may let a tenant switch sharing off and shorten the life of new links. Neither setting
+can enable sharing for an entity that does not declare it, or lengthen a declared life.
+
+Not part of the construct: a notify placeholder resolving to a share link, payment or acceptance on
+the page a link opens, a second factor on a link, sharing a report or an arbitrary file.
+
+::: info Normative
+**Declaration.** `share:` MUST declare `when`, `copy` and `roles`; a block missing any of them MUST
+be rejected when the model is read. `when` MUST be a record condition that guards a field or to-one
+relation of the declaring entity. `copy` MUST name an entity of the same model that declares
+`function: Snapshot` and is a composition child of the declaring entity, and the declaring entity
+MUST be a printable document; any other `copy` MUST be rejected. Every entry of `roles` MUST be a
+role declared under `permissions`. `expiresAfterDays`, when present, MUST be a whole number from 0
+to 3650; omitted, it is 0. `share:` on an entity that carries a `personal: true` relation, or whose
+composition ancestor carries one, MUST be rejected.
+
+**Opt-in.** A conforming generator MUST NOT make any file of an entity that declares no `share:`
+reachable through a share link, and MUST NOT offer a setting that does. A deployment MAY let a
+tenant disable sharing or shorten the life of new links; such a setting MUST NOT enable sharing for
+an undeclared entity or lengthen a declared life.
+
+**Creating a link.** A link MUST be created only by an explicit request of an authenticated caller
+holding one of the declared `roles`, on a record that is in the `when` state and has a stored copy;
+any other request MUST be refused. An empty `roles` list MUST admit no caller, whatever other roles
+the caller holds. Issuing a document or minting its copy MUST NOT create a link.
+
+**The token.** A link MUST carry a token of at least 128 bits drawn from a cryptographically secure
+random source, independent of every identifier of the record. Only a hash of the token MUST be
+stored, and the link MUST be disclosed once, in the answer that creates it.
+
+**Opening a link.** A link is opened at an unauthenticated URL carrying the token. The file a link
+serves MUST be fixed when the link is created and MUST be an immutable stored copy - the record's
+newest `copy` entry at that moment; a copy minted later is served only through a new link. The
+answer MUST be that file and nothing else - never the live record, a new render, another file or a
+listing. A PDF SHOULD be displayed inline, and a stored file of any other type SHOULD be sent as a
+download. A token MUST resolve only within the tenant its link was
+created in. A token that is unknown, expired, revoked, presented in another tenant, or whose file no
+longer exists MUST receive one and the same not-found answer, indistinguishable between those cases.
+Opening a link MUST NOT read or create an authenticated session and MUST NOT change any record,
+process or task. The answer SHOULD forbid caching and indexing and SHOULD withhold the referrer.
+
+**Revocation and expiry.** A caller holding one of the declared `roles` MUST be able to revoke a
+link, and a revoked link MUST stop answering immediately, on every node of a deployment and across
+restarts. A link whose life has elapsed MUST stop answering; expiry MUST be enforced by the server.
+
+**Leaving the state.** A link of a record that is no longer in the `when` state MUST NOT answer,
+whatever moved the record out of it, and MUST be revoked permanently: a record that returns to the
+state MUST NOT regain it.
+
+**Audit and throttling.** An implementation MUST record who created a link and when, who revoked
+it and when, and each opening of it with its time, the link, the remote address and the user agent. The record's users holding
+one of the `roles` MUST be able to see each link's state, expiry, number of openings and last
+opening. The unauthenticated URL MUST be rate limited per remote address and per link, and an
+address that repeatedly presents tokens that do not answer MUST be refused for a time.
+:::
+
 ## Setting entities
 
 ```yaml
@@ -403,15 +788,36 @@ Row-level and document-level validations, enforced on write / on a status transi
 
 `exactlyOne` and `compare` run on every user write, and so does a `requiredWhen` that names no status; `itemsMin` / `itemsSumEqual` are gated on a status transition, so drafting stays unconstrained and a failing transition aborts with the message.
 
+A refusal reaches the person in their own language. The authored messages are seeded into the default-language translation catalog. So are the refusals the generated application makes on its own: a required value left out, a value longer than its `length`, a value off its `pattern`, and a value repeating a `unique: true` field. Those name the field and the entity by their translated labels (`A Unit of Measure with this 'SAP Code' already exists`). A refusal about one field of the record also names that field beside the message, so the form marks the field it is about, whatever language the message is in. That covers those four and a check whose `field:` is a field of the record itself, such as a `compare` or a `requiredWhen`. A check about no single field, or about a field of a related record, is shown as a message on its own.
+
+::: info Normative
+A conforming generator MUST seed the default-language catalog with the refusals it makes on its own - a required value left out, a value longer than its `length`, a value off its `pattern`, a value repeating a `unique: true` field - and MUST deliver them in the reader's language, naming the field and the entity by their translated labels. A refusal about one field of the record - one of those, or a check whose `field:` is a field of the record itself - MUST name that field in a structured form beside the message, so that a client can mark the field without reading it out of the message.
+:::
+
 ### kind: compare — two values of one row
 
 `compare` relates two of the record's own fields, read as `field <op> than`, where `op` is `ge`, `gt`, `le`, `lt`, `eq` or `ne`. It is the rule every business document has and none of the other kinds can state: a due date never before the invoice date, a validity `to` never before its `from`, a delivery date never before the order date, an amount paid never above the total.
 
-Being row-level it holds from the first save and takes no `status` gate — a rule about two values of one row is not something a transition switches on. Both operands are the entity's own **fields** (a comparison of two foreign keys means nothing) and must be in one comparison family: both dates, both timestamps, or both numbers of any width, where numbers compare by value so a `decimal` against a `long` is exact. A date against a timestamp is refused rather than coerced, as are a string / boolean / month operand and a field compared with itself.
+Without a `status:` it holds from the first save, on every user write; with one it is evaluated when the record is persisted carrying that status — the transition into it, not the drafting before it. Both operands are the entity's own **fields** (a comparison of two foreign keys means nothing) and must be in one comparison family: both dates, both timestamps, or both numbers of any width, where numbers compare by value so a `decimal` against a `long` is exact. A date against a timestamp is refused rather than coerced, as are a string / boolean / month operand and a field compared with itself.
 
 An **absent operand is not a violation**: a comparison is about two values that exist, and whether a field may be empty at all is `required:`. A record carrying no `due` passes, and starts failing the moment a due date is entered behind the date.
 
 The alternative — a hand-written calculated action that recomputes the offending value — *corrects* instead of refusing, so the person who typed the date is never told it was overruled.
+
+#### Against another record — a gated `than:` formula
+
+A `compare` gated on a `status:` MAY name, as `than:`, a formula over the fields of one to-one relation of the entity, which MAY point into another model. It states "the figure this document stored is still what its source says" at the move that relies on it:
+
+```yaml
+- { kind: compare, field: base, op: eq, than: "PurchaseInvoice.net - PurchaseInvoice.credited", status: ISSUED,
+    message: "The purchase invoice changed since this protocol was drafted" }
+```
+
+The related record is read when the record is written carrying the gate status; a move into another status — a Cancel — is never asked. The formula's result is rounded to the left field's scale, and a record that references no related record has no right-hand side. As for every gated check, a later write of a record still carrying the gate status is judged again, against the related record as it then stands.
+
+::: info Normative
+A `than:` that reads a related record MUST be refused without a `status:` gate, on a left field that is not a number, when its terms read more than one relation, and when it contains anything but numbers, `+ - * /`, parentheses, the functions `round`, `abs`, `min`, `max`, `ceil`, `floor` and `<relation>.<field>` terms. A term that is not a number field of the related entity MUST be refused wherever the generator knows that entity. A conforming generator MUST read the related record when the record is written carrying the gate status, MUST NOT evaluate the check on a write into another status, and MUST round the formula's result to the left field's scale before it compares. A record that references no related record MUST NOT be refused by the check.
+:::
 
 ### kind: requiredWhen — a value required only under a condition
 
@@ -434,6 +840,64 @@ The alternative — a hand-written calculated action that recomputes the offendi
 
 `status:` is optional, and its presence decides WHEN the rule is evaluated. Without it the rule holds on every user write. With it the rule is evaluated when the record is persisted carrying that status — the transition that sends the document, not the drafting before it, which is what makes the rule expressible at all: a record being typed has not chosen how it will be sent.
 
+### Every refusal is a catalog entry
+
+A check's `message:` is not the only sentence a generated application refuses a person with. The status guards of `transitions:` and of a create-from, a `lifecycle:` move, a record locked by `immutable` / `immutableWhen` / `immutableInPeriod` and the lock a master passes to its details, a status only the workflow moves, a `fixedAfterCreate` / `fixedWhenReferenced` field, a roll-up capacity, a `leafOnly` reference, a hierarchy cycle, a missing required value and a create-from's undo all refuse too. Each of them is an entry of the model's catalog under `checks.<key>`, resolved for the reader's language exactly as a check's message is: a sentence every model shares has one fixed key, an authored one (a roll-up `message:`, a `reversals: refuse:` message) a key of its own.
+
+::: info Normative
+A refusal names an entity, an action and a property by its catalog label, and a status by the label of its row in the reader's language - translated when the status entity is `multilingual`. A refusal about one property carries that property as its field. A transition's and a create-from's refusal carry the same message, key, parameters and field as every other refusal. An authored roll-up `message:` is a catalog entry whose `{capacity}`, `{sum}`, `{requested}` and `{remaining}` are placeholders filled after translation.
+:::
+
+A sentence shared by every model is resolved from the application's catalog in the reader's language, then from the translation the runtime ships, then from its default text - so an application with no catalog of the reader's language still refuses in that language when the runtime ships it.
+
+### kind: exists — a write that needs a matching row of another entity
+
+Some writes are allowed only when a row of a THIRD entity says so: an expense line may be billed to a
+project only by an employee assigned to it, a timesheet entry booked only by a project member, an
+approval given only by someone from the requester's team. The permission is neither a value of the
+record nor of the records it points at - it is a row of another entity, often owned by another model.
+
+```yaml
+- name: ExpenseClaimItem
+  checks:
+    - { kind: exists, entity: EmployeeProjectAssignment, model: projects,
+        match: { Project: Project, Employee: ExpenseClaim.Employee },
+        when: "billable == true", verbs: [create, update],
+        message: "Only an employee assigned to the project bills an expense to it" }
+- name: ExpenseClaim
+  checks:
+    # the same rule, evaluated when the claim is submitted rather than while it is drafted
+    - { kind: exists, entity: EmployeeProjectAssignment, model: projects,
+        match: { Project: Project, Employee: Employee }, status: SUBMITTED,
+        message: "Only an employee assigned to the project submits a claim for it" }
+```
+
+`entity:` is the entity the row belongs to - one of this file, or, with `model:`, one owned by a
+`uses:` model. `match:` maps each property of that entity to a path on the record being written: a
+field or to-one of the record, or a one-hop `Relation.field` (the line's claim's employee). Every pair
+must hold on one row, and the values are passed to the lookup as bound parameters.
+
+A **match value that is absent skips the check**: a line with no project is not refused by a rule
+about projects. Whether the value must be there is `required:`, a separate declaration - the same
+reading `agree` gives an unset side.
+
+`when:` narrows the rule, in the `forbidWhen` grammar; `verbs:` may only say `[create, update]`, since
+a delete carries no values. `status:` is optional and decides WHEN the rule is evaluated, as for
+`requiredWhen`: without it on every user write, with it when the record is persisted carrying that
+status.
+
+::: info Normative
+A conforming generator MUST refuse a create or update of the record, with `message`, when `when`
+holds (or is absent), every `match` value is present, and no row of `entity` carries all of them; a
+`match` value that is absent MUST NOT refuse the write. With `status`, it MUST evaluate the check when
+the record is persisted carrying that status instead, and the gate requires a `function: EntityStatus`
+relation. The lookup MUST pass the values as bound parameters, never as query text. Each of the
+following MUST be reported as an authoring error: a missing `entity`, `match` or `message`; a `model`
+the file's `uses:` does not declare; an `entity` that is not declared, or is the record's own entity; a
+`match` path that does not resolve; a `match` property the target does not declare; a pair whose two
+sides are of different kinds; `verbs` naming `delete`; and `severity: warn`.
+:::
+
 ### severity: warn — warn and confirm instead of refuse
 
 Every other check refuses the write. Some rules are not refusals: a second customer with the same name is legitimate (two companies may share a registered name under different registration numbers), yet the person typing it should be asked first; a document line at price zero may be a gift or a typing mistake. The soft tier states those rules — the write stays possible, and the person saving it is told and confirms.
@@ -450,10 +914,30 @@ Every other check refuses the write. Some rules are not refusals: a second custo
 ```
 
 - `severity: warn` softens an ungated row-level check (`compare`, `requiredWhen`, `forbidWhen`, `exactlyOne`, `agree`). A check with a `status` gate runs inside a workflow transition, where nobody can answer a question, so the two are refused together.
-- `duplicate` — another record already carries the same `fields` (own fields or to-one relations). A `string` or `text` field is compared **ignoring case and surrounding spaces**, so "ACME Ltd" is asked about when "Acme Ltd " exists: the rule is the same name typed again, which rarely matches byte for byte, and a false positive only costs a confirmation. A to-one and a number compare exactly. `{match}` in the message is the existing record's label (its `name`, else its identifier), so the warning says which record it collides with. Always a warning; the hard version is `unique:`.
+- `duplicate` — another record already carries the same `fields` (own fields or to-one relations). A `string` or `text` field is compared **ignoring case and surrounding spaces**, so "ACME Ltd" is asked about when "Acme Ltd " exists: the rule is the same name typed again, which rarely matches byte for byte, and a false positive only costs a confirmation. A to-one and a number compare exactly. `{match}` in the message is the existing record's label (its `name`, else its identifier), so the warning says which record it collides with. An update is asked only when it changes one of the `fields`, compared the same way, so a duplicate confirmed once is not asked again on every later save of the record. Always a warning; the hard version is `unique:`.
 - `itemsCompare` — on the document: every item's `field` compared with `op` to the `value` literal. `{count}` in the message is the number of lines that break it. Always a warning; the hard version is a `compare` on the items entity.
 
 A warning is enforced where the record is written, not only in a form: an unconfirmed write is answered with the list of warnings (each a stable code and its message) and nothing is written; the same write repeated with the codes it confirms goes through. A confirmation covers only the codes it names. A process step or a scheduled job writes on nobody's behalf and is never stopped by a warning.
+
+### duplicate with a status gate — refused at the move into a status
+
+A `duplicate` with a `status:` gate is not a warning: it refuses the move into that status while another record with the same values holds one of the statuses `among` lists. Two draft bills from one supplier with the same supplier invoice number may coexist (a recurring schedule drafts with a placeholder, a clerk re-keys a bill), but the second may not be approved while the first is approved, partially paid or paid — the same paper booked twice. A `unique:` key is wrong here, because it refuses the drafts and keeps refusing after a bill is cancelled.
+
+```yaml
+- name: Bill
+  checks:
+    # asked while drafting, as before
+    - { kind: duplicate, fields: [Supplier, supplierNumber], message: "Already entered: {match}" }
+    # refused at approval
+    - { kind: duplicate, fields: [Supplier, supplierNumber], status: APPROVED,
+        among: [APPROVED, PARTIAL, PAID],
+        message: "This supplier invoice number is already approved for this supplier: {match}" }
+```
+
+- The check runs whenever the record is stored carrying the gate status — a transition, a process step, an update — and refuses the write, storing nothing. The values compare as the warning compares them (text ignoring case and surrounding spaces), the record never counts against itself, and `{match}` names the record it collides with.
+- `among` is required with the gate, and names statuses of the record's own nomenclature. There is no default: a record in a status it leaves out (a cancelled bill, a draft) never refuses anything.
+- `severity: warn` is rejected with the gate (nobody can confirm a warning at a transition); `severity: error` is optional.
+- Two such moves at the same time cannot both pass.
 
 ### kind: guard — a precondition over an aggregate
 
@@ -697,6 +1181,22 @@ Rows written outside the generated data-access layer — [seeds](/spec/data#seed
 ```
 
 The list renders as an expandable tree; the server rejects cycles and leaf-only references to a node that has children.
+
+A self-reference that is a tree but wants none of the tree list - a task's parent task - declares the edge alone with `tree: true`. Optional `treeMessage:` replaces the refusal text:
+
+```yaml
+- name: ProjectTask
+  relations:
+    - { name: Parent, kind: manyToOne, to: ProjectTask, tree: true, treeMessage: "A task cannot sit under itself" }
+```
+
+The edge never closes a cycle, and neither does the `hierarchy:` edge, which is a tree edge without the key. A reference that landed on a leaf keeps it one: a node that leaf-only references point at cannot gain a child.
+
+::: info Normative
+For a relation declaring `tree: true`, and for the relation an entity names as its `hierarchy:`, a generator MUST refuse a create or an update whose value for the relation is the row itself or one of its descendants, as invalid input naming the relation, carrying `treeMessage:` where one is declared. The refusal MUST hold for every writer of the entity and under concurrency: two writes that would together close a cycle MUST NOT both commit. A cycle already in the stored data MUST end the walk rather than loop it, and an update MUST be asked only when it changes the relation. `tree: true` on anything but an optional, non-composition `manyToOne` onto the declaring entity in the same model, `treeMessage:` without `tree: true` and a blank `treeMessage:` are authoring errors.
+
+A generator MUST refuse a create of a row of a `hierarchy:` entity, and an update that changes its edge, whose new parent is referenced through any `leafOnly: true` relation - whatever model declares it - as invalid input naming each referencing entity and the number of its rows. A child and a leaf-only reference written to the same node concurrently MUST NOT both commit.
+:::
 
 ## See also
 
