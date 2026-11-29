@@ -104,6 +104,7 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [`generates.sourceStatusOnRetire`](/spec/glue#a-retired-target-returns-its-source) | the completion hook's inverse: retiring the generated target - of this model or [of another](/spec/glue#a-target-another-model-owns) - returns the source, and the trigger re-fires |
 | [`reversals`](/spec/glue#reversals-reverse-a-booked-document-red-storno) | a manual Reverse on a posted document - its negated twin, linked both ways |
 | [`resolves`](/spec/glue#resolves-fill-a-relation-from-a-register-valid-on-a-date) | fill a to-one from the register row valid on the record's date |
+| [`resolves[].copy`](/spec/glue#copy-the-values-the-covering-row-names) | scalars of the covering row written onto empty record fields on the record's own write, and shown by the form before the save |
 | [`transitions`](/spec/glue#transitions-guarded-status-flips) | guarded on-demand status flips (void / cancel / reopen) |
 | [`transitions[].stamp`](/spec/glue#stamp-the-transition-issues-the-document-number) | the transition draws the entity's `stampOn: issue` number in the same write as its status, after its gated checks pass |
 | [`postings`](/spec/glue#postings-source-document-to-ledger) | declarative source-document to balanced-document posting - on a status transition, on create for a lifecycle-less source, or on a declared enrichment phase |
