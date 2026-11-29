@@ -107,7 +107,7 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [`personal` / `partner`](/spec/surfaces#personal-and-partner-surfaces) | per-user and per-partner row-scoped surfaces |
 | [`owner`](/spec/surfaces#owner-a-mine-filter-on-the-regular-list) | a to-one to an `identity` entity: the regular list offers All / Mine, narrowed to the caller's own rows; no surface is added |
 | [`seeds`](/spec/data#seeds) | initial data, CSV-backed sets, translations |
-| [`multilingual` / `languages`](/spec/data#multilingual-data) | translation tables + read-time translation overlay, on entity reads and report columns alike |
+| [`multilingual` / `languages`](/spec/data#multilingual-data) | translation tables (one translation per record and language, in a lower-case code) + read-time translation overlay, on entity reads and report columns alike |
 | [`translatable: false`](/spec/data#keys-are-not-translated) | keeps a key of a multilingual entity out of the translation table, so what a rule matches on cannot be translated out from under it |
 | [`permissions`](/spec/surfaces#permissions) | roles - the ones a person may be given |
 | [`permissions[].additive`](/spec/surfaces#permissions) | `true` adds the entry's role to the gates of the resources it binds and keeps the roles those gates already hold, the derived ones included |
