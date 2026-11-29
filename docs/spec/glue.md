@@ -122,6 +122,7 @@ A notification that cannot be acted on is a notification that gets ignored. "You
 | `{recordUrl}` | the record the message is about, opened in the application |
 | `{inboxUrl}` | the recipient's task inbox |
 | `{appUrl}` | the application's external base URL — the origin only |
+| `{shareUrl}` | a new [share link](/spec/entities#share-an-issued-document-through-a-link) to the issued copy of the record the message is about — `body` and `html` only |
 
 ```yaml
     notify:
@@ -130,13 +131,36 @@ A notification that cannot be acted on is a notification that gets ignored. "You
       body: "Open it here: {recordUrl}\nEverything waiting on you: {inboxUrl}"
 ```
 
-All three names are reserved at every notify call site, so an entity field of the same name never shadows them. `{recordUrl}` and `{inboxUrl}` are resolved to a complete address — **an intent never spells a route**. `{appUrl}` yields the origin alone; reach for it only for an address the other two cannot express, and append the rest as authored text.
+All four names are reserved at every notify call site, so an entity field of the same name never shadows them. `{recordUrl}` and `{inboxUrl}` are resolved to a complete address — **an intent never spells a route**. `{appUrl}` yields the origin alone; reach for it only for an address the other two cannot express, and append the rest as authored text.
 
 ::: info Why the intent never writes the path
 The routes belong to whatever renders the application. An intent that named one would encode a layout it does not own — correct only until that layout changes, and silently wrong afterwards. `{recordUrl}` states the destination; the implementation states the address.
 :::
 
 Inside a [`forEach`](#one-message-per-related-row-foreach) fan-out `{recordUrl}` links the ROW, like every other bare path in the block — the row is what that message is about.
+
+#### A share link in the message: `{shareUrl}`
+
+`{shareUrl}` is for the reader without an account: the customer a document is mailed to receives a link that opens its issued copy, where `{recordUrl}` would ask them to sign in. The link is created when the message is sent, under the rules of a link a user creates — the record in the `share: when` state, its copy stored, the declared `expiresAfterDays` — and is listed on the record, as created by the application, with the links users created.
+
+```yaml
+      - { name: mint, kind: serviceTask, args: { delegate: SalesInvoiceSnapshotGenerator, next: mail } }
+      - name: mail
+        kind: serviceTask
+        args:
+          notify:
+            to: Customer.email
+            subject: "Invoice {number}"
+            body: "Read it online: {shareUrl}"
+            outcome: mailOutcome
+          next: end
+```
+
+Bind the block to a step after the one that mints the copy, or to a transition that follows it: before the copy exists no link can be made, and the message is not sent.
+
+::: info Normative
+`{shareUrl}` MUST be refused at parse time on a notify block whose record's entity declares no `share:`, in a `subject`, inside a `forEach`, and on a `schedules[].notify` whose source is cross-model. When the message is sent, after its recipient is resolved, the implementation MUST create one share link to the record's issued copy under the rules a user's link is created under — the `when` state, a stored copy, the tenant's switch and its cap, the declared `expiresAfterDays` — record the application as its creator with the sending block named, and put the link's absolute URL, built on the configured external address of the application, in its place. When no link can be created the message MUST NOT be sent, and the failure MUST follow the block's delivery contract — `outcome:` and `onNotifyFailed` as for a failed delivery. A message with nobody to send to MUST NOT create a link. An implementation MUST NOT log the URL.
+:::
 
 ### One message per related row: `forEach`
 
@@ -385,6 +409,8 @@ An entry declares **exactly one arrival**: a `path`, or a `source` naming exactl
 That is why a `folder` source requires its `cron` (and why a `cron` is an error on the others). A file holds one record or an array of them, is not read while it is still being written, and leaves the drop folder once read — ingested and rejected files kept apart — so nothing is ingested twice and a rejection stays inspectable.
 :::
 
+On a deployment shared by tenants, a dropped file belongs to one of them: the poll runs once per tenant and each tenant reads only its own folder - the default tenant the declared folder, every other tenant `tenants/<tenant id>` under it - so a file is ingested into exactly one tenant. A tenant id that cannot name a single folder reads nothing, and is reported.
+
 Conversation-shaped transports — acknowledgements, retries with backoff, certificates — stay [beyond the boundary](/spec/#the-scope-boundary): they have state and failure semantics no one-line declaration should pretend to carry.
 
 ### Reading an arrival as an envelope — `accept` / `map`
@@ -598,9 +624,11 @@ rollups:
       status: Status, statusWhenFull: 7, statusWhenPartial: 6 }
 ```
 
-A count roll-up keeps a counter on a parent current as its children change. With `op: sum` the roll-up keeps `field` equal to the sum of the children's `of` field, can maintain a `balance` (= `capacity - sum`), and can drive a `status` relation: `statusWhenFull` once the sum reaches the capacity, `statusWhenPartial` while it is positive but below it - and, when the sum returns to zero, back to the status the roll-up displaced. The first move into one of the roll-up's two statuses records the status the parent held until then; a sum back at zero restores it, so a document whose only allocation is deleted, amended to zero or moved to another parent returns to where the allocation found it - not to a declared constant, which is wrong for every document that entered from another status. Only a status the roll-up itself set is relinquished; a status set by hand (a void, a cancellation) is never touched. Sum roll-ups **compose transitively** across a multi-level composition (a leaf edit updates the mid total, then the top total); recomputation stops when values stop changing.
+A count roll-up keeps a counter on a parent current as its children change. With `op: sum` the roll-up keeps `field` equal to the sum of the children's `of` field, can maintain a `balance` (= `capacity - sum`), and can drive a `status` relation: `statusWhenFull` once the sum reaches the capacity, `statusWhenPartial` while it is positive but below it - and, when the sum returns to zero, back to the status the roll-up displaced. The first move into one of the roll-up's two statuses records the status the parent held until then; a sum back at zero restores it, so a document whose only allocation is deleted, amended to zero or moved to another parent returns to where the allocation found it - not to a declared constant, which is wrong for every document that entered from another status. Only a status the roll-up itself set is relinquished; a status set by hand (a void, a cancellation) is never touched. A parent that already held `statusWhenPartial` when the sum first moved (an asset whose initial ACTIVE is the partial seed) displaced nothing, so with both seeds declared a sum back at zero moves `statusWhenFull` to `statusWhenPartial` - a full status never outlives its sum. Either seed may be left out: naming only `statusWhenFull` (an asset fully depreciated) makes the roll-up own just the full band, naming only `statusWhenPartial` just the partial one, and a sum outside the named band gives the status back as a zero sum does; naming neither is an authoring error. Sum roll-ups **compose transitively** across a multi-level composition (a leaf edit updates the mid total, then the top total); recomputation stops when values stop changing.
 
-Roll-ups are recompute-on-event (self-healing), so they are **eventually consistent, not transactionally exact** under heavy concurrency.
+The summed field and the parent's columns may be counts as well as amounts - seats booked against a session's seat count, hours against an hour budget: `of`, `field`, `capacity` and `balance` may each be `integer`, `long` or decimal, in any combination, and the total, the balance, the capacity check and its refusal placeholders behave the same on all of them. A total is written in its column's type and compared with the stored value in that type, so a recompute that changes nothing writes nothing.
+
+Roll-ups are recompute-on-event (self-healing), so they are **eventually consistent, not transactionally exact** under heavy concurrency. The capacity check is the exception: it is decided against the children committed together with the write it judges, so two child writes that each fit alone but not together never both commit (a check gated on a child status is not covered).
 
 Every roll-up recomputes on the child's **create, update and delete**, whatever its `op` reduces the children to - the event set belongs to the construct, not to the aggregation. The update pass is what a plain counter needs most: a child changes parents by an ordinary edit of its own parent relation. Moving a child to another parent - an edit of its `via` relation and nothing else - leaves BOTH parents right: the parent that received the child recomputes, and so does the parent it left, which does not go on counting a child that is no longer its own. That holds however the relation was written, including by a process step's field setter or a task form, which write one column and raise no ordinary change event.
 
@@ -659,6 +687,12 @@ Allocation MUST run on the payment's creation and on every subsequent change to 
 The excess MUST be released from the most recently created allocations first, reducing rather than removing the last allocation it touches when only part of it is excess, so the invoices settled earliest stay settled. Releases are ordinary junction writes, so the invoice `paid` roll-up follows them down as it followed the allocation up.
 
 Because every run recomputes, a re-delivered or replayed change MUST leave the allocation unchanged.
+:::
+
+A document's `total` can also grow after the document became payable: a debit note raises a bill, a charge is added to an issued invoice. The money its payer already has on account then settles the amount that opened, by the same rules as when the document became payable. Only the growth of the total is a reason: a lower `paid` amount, such as an allocation a person removed by hand, does not put the allocation back.
+
+::: info Normative
+A conforming generator MUST run the document-side allocation when the settled document's `total` increases while the document is in one of `payableStatuses`, by the same rules as when the document became payable: payments in `order`, matched on `match`, each contributing its unallocated balance, up to the document's open amount, the `total` less the amounts already allocated to it through the `junction`. A change of the document's `paid` amount alone MUST NOT trigger it, so an allocation removed by hand is not restored. A repeated run MUST leave the allocation unchanged, and two runs for the same document MUST NOT together allocate more than its open amount.
 :::
 
 Allocation is eventually consistent, not transactionally exact, under concurrency — like every other recompute-on-event construct here.
@@ -744,6 +778,33 @@ With it, an unqualified row refuses the whole create-from with the authored mess
 **A rule that qualifies no row refuses either way.** A document of no lines is not the document that was asked for, and it is the harder failure to notice: it exists, it counts as the period's billing, and it is empty.
 
 The rule belongs to the mirror form of `items:`. The computed form — `items` as a list of synthetic lines over the source record — has no source rows to select from and guards each line with its own `when` cell. An `items` block that declares no `where:` behaves exactly as it did.
+
+### Consumed rows — `backLink:`
+
+Pass-through items are billed by a create-from: the billable expense lines of a project, its unbilled timesheet days, the materials a job consumed. Each row must reach the customer's invoice exactly once — but the mirror form never writes the rows it reads, so a second run selected them again, and a `billed eq false` rule had nobody to flip the flag. `backLink:` names a to-one of the items `from:` entity to the target, and each row that becomes a line is marked with the document it became a line of:
+
+```yaml
+generates:
+  - name: invoice-billable-expenses
+    from: Project
+    to: Invoice
+    map: { Project: id }
+    items:
+      from: ExpenseClaimItem       # selected by its Project reference - not the source's own lines
+      to: InvoiceItem
+      where:
+        - { field: billable, op: eq, value: true }
+      backLink: BilledInvoice      # { name: BilledInvoice, kind: manyToOne, to: Invoice, whenTargetDeleted: nullify }
+      map: { name: description, amount: amount }
+```
+
+The mark is written in the same unit as the invoice and its lines, so a refused run leaves every row unmarked. A marked row is never selected again — it needs no `where:` condition of its own, and `refuse:` does not count it as unqualified — so a run that finds nothing left is refused like any run no row qualifies for, instead of creating an empty invoice. Two runs on the same source take turns.
+
+What deleting the generated document does to the marks is the relation's own [`whenTargetDeleted`](/spec/relations): `nullify` frees the rows for the next run, the default `restrict` refuses the delete while a row is marked. A document that is voided rather than deleted keeps its marks.
+
+::: info Normative
+Every source row that becomes a target line MUST have its `backLink` relation set to the created target, in the same unit of work as the target and its lines; a refused generation MUST leave every row unmarked. A row whose `backLink` holds a value MUST NOT become a line and MUST NOT be counted as unqualified by `refuse`. A generation that finds no unmarked row satisfying `where` MUST be refused as a rule that qualifies no row is. Concurrent generations from the same source MUST NOT both select the same unmarked row. The mark MUST be written regardless of the row's user-facing immutability. A `backLink` that is not a non-composition `manyToOne` or `oneToOne` of the items `from` entity to the create-from's `to` entity in the model its `uses` names, and a `backLink` on items read from a report, MUST be reported as authoring errors.
+:::
 
 ### Recorded from the document it settles — `prompt:` and `link:`
 
@@ -887,12 +948,32 @@ generates:
 Retiring the invoice returns the proforma to APPROVED. That is a real transition of the proforma, announced on the source's transition channel like any other, so the ordinary trigger re-fires, the guard steps over the retired invoice, and the replacement is minted. The reissue is the **ordinary path**, not a second creation route with semantics of its own — and nothing new declares what "retired" means: it is the same classification the guard reads, asked from the other end.
 
 ::: info Normative
-`sourceStatusOnRetire` requires an `event` to re-fire and `sourceStatus`, of which it is the inverse, and must name a different status — a write that leaves the status where it stands is not a transition and announces nothing. It must be rejected on a rule triggered only by a button, which carries no guard, so nothing blocks a replacement and the button is already the reissue; on an appending rule, which likewise frees no slot; and wherever the target's retirement cannot be recognised where the rule is declared: a target with no status relation, a nomenclature with no `cancelled` or `void` classification, or a target belonging to another model. When a target of this rule becomes retired and the source still stands at `sourceStatus`, the source must be moved to `sourceStatusOnRetire` and that move announced on the source's transition channel; only the status may be written, and the retired target must be left exactly as it is. When the source stands anywhere else, nothing happens. The move is a transition, so where the source declares a lifecycle the edge from `sourceStatus` to it must be declared. A file that declares no `sourceStatusOnRetire` regenerates unchanged.
+`sourceStatusOnRetire` requires an `event` to re-fire and `sourceStatus`, of which it is the inverse, and must name a different status — a write that leaves the status where it stands is not a transition and announces nothing. It must be rejected on a rule triggered only by a button, which carries no guard, so nothing blocks a replacement and the button is already the reissue; on an appending rule, which likewise frees no slot; and wherever the target's retirement cannot be recognised: a target with no status relation, or a nomenclature with no `cancelled` or `void` classification. When a target of this rule becomes retired and the source still stands at `sourceStatus`, the source must be moved to `sourceStatusOnRetire` and that move announced on the source's transition channel; only the status may be written, and the retired target must be left exactly as it is. When the source stands anywhere else, nothing happens. The move is a transition, so where the source declares a lifecycle the edge from `sourceStatus` to it must be declared. A file that declares no `sourceStatusOnRetire` regenerates unchanged.
 :::
 
 Two conditions make the reopen idempotent without a marker of its own. The source must still stand at `sourceStatus`, so a source that has travelled further down its own lifecycle is not dragged back. And no target of that source may still count — the at-most-once guard asked from this end. The second is the one that closes redelivery: delivery is at-least-once, so a retirement can arrive again after the replacement already exists, and by then the source is standing at `sourceStatus` once more. The reopen runs exactly when a creation would be allowed through.
 
 Whether a replacement follows immediately is decided by the trigger's own `when:`, not by the reopen — which only publishes the transition. Return the source to the status the trigger qualifies on and the reissue is immediate; return it to an earlier one (a draft, for correction) and it waits for a person to move it forward again.
+
+#### A target another model owns
+
+The target may belong to another model — a project milestone billed into the invoicing module's invoice. That model seeds and classifies the target's nomenclature, and the invoicing module cannot declare the reopen itself: it would have to use the milestone's model, which already uses it. So the reopen is declared on the source's side, and reads the owner's classification:
+
+```yaml
+generates:
+  - name: invoice-from-milestone
+    from: Milestone
+    to: SalesInvoice
+    uses: sales-invoices
+    map: { reference: number, milestone: id }   # milestone: a plain value field of the invoice
+    fromStatus: [REACHED]
+    sourceStatus: INVOICED
+    sourceStatusOnRetire: REACHED               # voiding the invoice returns the milestone
+```
+
+::: info Normative
+When the target of a create-from belongs to another model, a generator must resolve whether a status retires it from the owner model's `stage` classification of the target's nomenclature, and must reject a `sourceStatusOnRetire` whose owner target carries no `function: EntityStatus` relation or whose owner classifies no seed row `cancelled` or `void`. The reopen must be produced on the side of the source's model, which already depends on the owner; the owner model must not be required to declare anything about it. The source must be moved only after the target's retirement has taken effect: a retirement that is refused must leave the source unchanged. The at-most-once guard of an event-driven create-from over such a target must read the same classification.
+:::
 
 Prefer this over [`posts`](#posts-derived-rows-on-an-event) when the result is a document with line items — `posts` emits flat mapped rows and cannot reference the freshly created header. Prefer it over a button plus a [`wait`](/spec/processes#wait-park-the-process-on-a-data-event) step when the step is really waiting for a person to remember to click: an unclicked record parks its process instance indefinitely.
 
@@ -976,6 +1057,22 @@ When the entity declares a [`lifecycle`](/spec/entities#lifecycle-the-legal-stat
 
 A transition may carry a [notify block](#the-notify-block-and-attach-print) — "on Void, tell the customer" — attempted after the flip has committed, and unable to fail it.
 
+The guards and the status write are one unit: the same transition fired twice at once moves the record once, and the second request is refused as a flip from the new status would be. A create-from guarded by the statuses its source may stand in holds the same way - four clicks on one confirmed proforma create one invoice.
+
+### stamp — the transition issues the document number
+
+A transition MAY declare `stamp: number`. It is then the document's Issue: the entity's [`number: { stampOn: issue }`](/spec/entities#document-numbering) is drawn and written together with the status, so a draft holds no number and a draft deleted before it is issued leaves no gap in the series.
+
+```yaml
+transitions:
+  - { name: IssueProtocol,  forEntity: VatProtocol, from: [DRAFT], setStatus: ISSUED, stamp: number }
+  - { name: CancelProtocol, forEntity: VatProtocol, from: [DRAFT], setStatus: CANCELLED }
+```
+
+::: info Normative
+`stamp` MUST be refused with any value other than `number`, and on a transition whose entity declares no `stampOn: issue` number field. A conforming generator MUST check the move — its lifecycle edge and the checks gated on the target status — before it draws a number, MUST write the number and the status in one write, and MUST return a drawn number when that write is refused, so that a refused move spends no value of the series. A document whose number field already holds a number MUST keep it. Only the transition that declares `stamp: number` draws the number.
+:::
+
 ## postings — source document to ledger
 
 When a (usually cross-model) source document reaches a status, create one local document with computed multi-line content. Idempotent via the back-reference; a missing rule or account skips (an unposted worklist), never throws.
@@ -1023,6 +1120,8 @@ When the account column must be chosen by a **source value** — a payment posts
 `by` is a source field or to-one relation, compared as a number (like a `when` guard); `cases` keys are the classifier's ids and values are columns of the rule entity; `default` (optional) is the fallback column. When no case matches and there is no default — or the selected column is null — the posting skips to the unposted worklist, exactly as a null `rule(<column>)` does. A conditional cell already branches the account, so it cannot also carry a row `when`.
 
 **An amended source rewrites its post.** A document that is rejected, corrected and issued again reaches the posting's moment a *second* time, and the post made the first time no longer describes it. So the derived content — the header assignments and every guarded item row — is compared with the post the back-reference finds: identical is a redelivery and writes nothing, different rewrites *that* post in place. One source has at most one post, before and after. The comparison is order-insensitive (stored rows have no declared order) and compares numbers by value, so a rescaled amount is not a change; a half-post — an item write that failed after the document was saved — is the same case, and completes.
+
+The back-reference is the posting's to write. It is read-only to users - a create drops a value sent for it, an update keeps the stored one - so an accountant who links a hand-written entry to the invoice it concerns has not handed that entry to the posting, which would otherwise rewrite it on the invoice's next issue. The same holds for a `posts` entry's `idempotentBy`, which a user could otherwise set to make the rule skip.
 
 The rewrite stops where the created document's own lifecycle says somebody has taken it over: it is rewritable while its `function: EntityStatus` relation still holds the `init:` the posting's own create wrote, and a created document with no status lifecycle is always rewritable. Past that the divergence is reported, naming both documents, and the correction is left to a reversing entry — overwriting a document an accountant has acted on is worse than the divergence it repairs.
 
