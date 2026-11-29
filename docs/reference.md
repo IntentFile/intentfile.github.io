@@ -89,6 +89,7 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [`settlements`](/spec/glue#settlements-payment-allocation) | auto-allocation of payments across open invoices |
 | [`expansions`](/spec/glue#expansions-child-rows-from-a-date-span) | generated child rows per day / week / month |
 | [`generates`](/spec/glue#generates-create-from) | one-click document-from-document cloning |
+| [`generates.when`](/spec/glue#who-may-run-it-when) | a condition over the source's own values the create-from must satisfy, refused with `whenMessage` |
 | [`generates.items.where`](/spec/glue#which-source-rows-become-lines-where-refuse) | which of the source document's rows become target lines - and what an unqualified one costs |
 | [`generates.items.backLink`](/spec/glue#consumed-rows-backlink) | mark each source row with the document it became a line of, in the same unit - a marked row never becomes a line again |
 | [`generates.items.fromReport` / `generates.undo`](/spec/glue#lines-read-from-a-report-fromreport-and-undo) | lines read from a balance report's result rows, refused on a second run, undone by the target's reversal |
