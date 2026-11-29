@@ -96,10 +96,34 @@ entities:
 
 The set of languages the whole stack supports is a platform concern, never defined per module. The top-level `languages:` only declares which languages this module provides.
 
+A data language is named by its two-letter lower-case code, the same code everywhere: in `languages:` and in a translation seed's `language:`. It is the code a reader's requested language is reduced to (`bg-BG` reads as `bg`), so a code of another shape would either fail to load or never be matched.
+
+::: info Normative
+A `languages:` entry and a translation seed's `language:` MUST be an ISO 639-1 language code: two lower-case letters. Any other value - a locale tag, an upper-case code, a three-letter code - is an authoring error naming where it is written and the value.
+:::
+
+A module's `languages:` declares its intent; what its data holds is what its translation tables hold. Whether a multilingual entity's data is translated into a language is answered by counting its records that have no translation row in that language.
+
+::: info Normative
+An implementation that reports untranslated data MUST judge each `multilingual: true` entity by its stored translations: per supported language other than the default one, the number of its records and of those with no translation in that language. It MUST NOT report an entity whose records are all translated because the module does not declare the language, nor leave one unreported because the module declares it. It MAY fall back to the `languages:` declaration only for a module whose stored translations cannot be read. The counts are given only to a reader who may read the entity.
+:::
+
 A [report](/spec/presentation#reports) reads the same data, so it reads it in the same language: a column bound to a translatable property is shown translated, whether the report is rooted at the multilingual entity or reaches it through a relation. A report grouping by a multilingual nomenclature therefore shows the same term as the pages beside it — before this was stated, a status column could read `DRAFT` next to a list reading the translated word, from the same record.
 
 ::: info Normative
 Every read of a translatable property of a `multilingual: true` entity is served in the caller's requested language, and a report column bound to such a property is such a read. What a report **matches** is unaffected: a report's `filter:`, its [`scope`](/spec/presentation#lifecycle-scope) and any condition applied to it are evaluated against the stored, untranslated values — so translating content can never change which rows a report returns, only how they read. A property with no translation for the requested language, and a caller who requested none, both read the stored value.
+:::
+
+A record has at most one translation per language, and the language is stored as its lower-case code, the one a translation seed declares. Every read of the entity, a search in the reader's language and a report all rely on it, so it holds for whatever writes the translations, not only for the seeds. A translation loaded as `BG`, or a second `bg` translation of the same record, would otherwise read on the form and be missed or counted twice by the report beside it, with no error anywhere.
+
+::: info Normative
+A conforming generator MUST declare on the translation storage of a `multilingual: true` entity that a record has at most one translation per language and that a translation's language is stored as a lower-case code, so that the storage refuses a translation breaking either, whichever writer supplies it. An application deployed before this rule MUST NOT fail to upgrade because its stored translations break it, and its stored translations MUST NOT be changed by the upgrade: the rule is enforced once they comply, and until then the reason it is not enforced MUST be reported.
+:::
+
+A read in a translated language shows the translation, so what a reader sends back is the translation, not the record's own value. A write made in that language must not store it as the record's own value: a reader who changed only the price of a unit of measure would otherwise replace its stored name with the translation they were shown, for every reader.
+
+::: info Normative
+A write to a `multilingual: true` entity made in a language in which the record has a translation MUST keep the stored value of every property that language translates, and MUST write every other property as sent; this holds for every write that replaces the record's values, including one merged onto a read of the record. A write made in a language in which the record has no translation writes every property as sent. A write never changes a translation.
 :::
 
 #### The language of a render
@@ -142,6 +166,23 @@ A property marked `translatable: false` carries no per-language value: no column
 ### UI labels
 
 Generation also emits a per-project translation catalogue for every generated label: entity names (a humanised singular plus a plural form), field labels, form and report names, and report column headers. The default locale is generated for you; a translator adds a sibling locale folder with the same keys. The UI renders through these keys, falling back to the baked default label for any key a locale has not translated.
+
+A message delivered from the catalog - a refusal or a warning - follows the catalog's two conventions for words that change with their context. When its parameters carry a whole-number `count`, the entry `<key>_<category>` is chosen by the count's plural category in the catalog's language (`zero`, `one`, `two`, `few`, `many`, `other`), and the plain `<key>` stays the fallback, so a catalog written before keeps working:
+
+```json
+{
+  "checks": {
+    "deleteReference_one": "{count} запис ({label, lowercase})",
+    "deleteReference_other": "{count} записа ({label, lowercase})"
+  }
+}
+```
+
+A label that sits inside a sentence opts into lower case per phrase with `{name, lowercase}` (or `{{name, lowercase}}`): each word is lower-cased except one of more than one letter written entirely in capitals, so "Ставка ДДС" reads "ставка ДДС". A language that keeps a label's capital mid-sentence simply writes `{name}`.
+
+::: info Normative
+When the parameters of a catalog message carry a whole-number `count`, a conforming generator MUST resolve the entry `<key>_<category>`, where `<category>` is the CLDR cardinal plural category of the count in the catalog's language, before `<key>`, and MUST fall back to `<key>` when that entry is absent. It MUST insert a `{name, lowercase}` or `{{name, lowercase}}` placeholder lower-cased word by word, keeping a word of more than one letter that is entirely in capitals, and MUST leave a value whose format it does not know as it is. It MUST seed the default-language catalog with the plural forms of a message it delivers with a `count`.
+:::
 
 ## Naming and tables
 
