@@ -39,6 +39,7 @@ fields:
 | `pattern` | an input-format regular expression the value must match (string / text fields only) |
 | `normalize` | the transforms that bring a `string` / `text` value to its stored form before the length check, `pattern` and `checks` read it - `trim`, `strip: "<characters>"`, `upper`, `lower`, `emptyToNull` (see [normalize](#normalize-the-stored-form)) |
 | `patternMessage` | what a value off the field's `pattern` is refused with, instead of the generic sentence quoting the regex: written in the default language and translated like a check message, `{label}` (the field's caption) and `{pattern}` interpolated; shown on the server's refusal, which names the field, and as the form input's hint. Requires `pattern` |
+| `format` | a named input format instead of a `pattern`: `email` or `iban` (see [format](#format-a-named-input-format)) |
 | `defaultValue` | the field's default: the column default, the reason a `required` field is not demanded from the caller, and the value a **new** row is seeded with in the UI (see [Field defaults](#defaultvalue-field-defaults)) |
 | `unique` | a UNIQUE constraint (e.g. a code or business key); `{ ignoreCase: true }` on a `string` / `text` field refuses a value another record holds in any letter case (see [unique: ignoreCase](#unique-ignorecase-a-key-in-any-letter-case)) |
 | `label` | what the field is called in the UI, replacing the humanized name (see [what a field is called](#label-countrylabels-what-a-field-is-called)) |
@@ -74,6 +75,36 @@ A `uuid` field is the record's stable external identity — the value prints, ex
 
 ::: info Normative
 On a create through the generated application's API, on every surface that accepts one, a conforming generator MUST ignore a value the client sends for a non-key `uuid` field, without refusing the create, and MUST store a freshly drawn UUID. An update MUST keep the stored value. A writer inside the application that creates the record — a create-from, a posting, an import, an inbound message, hand-written code — MUST receive a drawn UUID unless its declaration maps a value into the field, and data loaded below the application, such as seed data or a migration, MUST keep the UUID it carries. The field MUST need no declaration beyond `type: uuid`.
+:::
+
+### format: a named input format
+
+A `string` field may name its format instead of writing a `pattern`:
+
+```yaml
+fields:
+  - { name: email, type: string, length: 320, format: email }
+  - { name: iban,  type: string, length: 34,  format: iban, normalize: [strip: " ", upper] }
+```
+
+- `email` - an e-mail address: the canonical address shape, and an e-mail input on the form.
+- `iban` - an IBAN (ISO 13616): its shape in the electronic form (two letters, two digits, 11 to 30
+  letters and digits) **and** its check digits. A regular expression sees only the shape, so
+  `BG00BNBG96611020345678` would pass a `pattern`. Its check digits fail ISO 7064 MOD 97-10, so
+  `format: iban` refuses it.
+
+The value is checked as stored, after the field's `normalize` transforms. An IBAN typed in its
+printed form (`BG80 BNBG 9661 1020 3456 78`) is accepted when the field declares
+`normalize: [strip: " ", upper]`. A refusal names the field and is translated like the other
+refusals of one field's value. A blank value of an optional field is not checked.
+
+::: info Normative
+A conforming generator MUST refuse, on a create and on an update, a non-blank value of a field
+declaring `format: iban` unless it matches `^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$` and the number formed
+by moving its first four characters to the end and replacing every letter by its position plus 9
+(`A` = 10 ... `Z` = 35) leaves a remainder of 1 when divided by 97. The value MUST be checked after
+the field's `normalize` transforms, and the refusal MUST name the field. `format` on a field that is
+not a `string`, or beside `pattern`, is an authoring error reported at parse time.
 :::
 
 ### Entity-level attributes
