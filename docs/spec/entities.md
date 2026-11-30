@@ -996,11 +996,41 @@ Every other check refuses the write. Some rules are not refusals: a second custo
     - { kind: itemsCompare, field: price, op: gt, value: 0, message: "{count} line(s) at price zero" }
 ```
 
-- `severity: warn` softens an ungated row-level check (`compare`, `requiredWhen`, `forbidWhen`, `exactlyOne`, `agree`). A check with a `status` gate runs inside a workflow transition, where nobody can answer a question, so the two are refused together.
+- `severity: warn` softens an ungated row-level check (`compare`, `requiredWhen`, `forbidWhen`, `exactlyOne`, `agree`). A check with a `status` gate runs inside a workflow transition, where nobody can answer a question, so the two are refused together — except at the status a create-from writes, [below](#severity-warn-with-a-status-gate-asked-by-a-create-from).
 - `duplicate` — another record already carries the same `fields` (own fields or to-one relations). A `string` or `text` field is compared **ignoring case and surrounding spaces**, so "ACME Ltd" is asked about when "Acme Ltd " exists: the rule is the same name typed again, which rarely matches byte for byte, and a false positive only costs a confirmation. A to-one and a number compare exactly. `{match}` in the message is the existing record's label (its `name`, else its identifier), so the warning says which record it collides with. An update is asked only when it changes one of the `fields`, compared the same way, so a duplicate confirmed once is not asked again on every later save of the record. Always a warning; the hard version is `unique:`.
 - `itemsCompare` — on the document: every item's `field` compared with `op` to the `value` literal. `{count}` in the message is the number of lines that break it. Always a warning; the hard version is a `compare` on the items entity.
 
 A warning is enforced where the record is written, not only in a form: an unconfirmed write is answered with the list of warnings (each a stable code and its message) and nothing is written; the same write repeated with the codes it confirms goes through. A confirmation covers only the codes it names. A process step or a scheduled job writes on nobody's behalf and is never stopped by a warning.
+
+### severity: warn with a status gate — asked by a create-from
+
+A rule about the moment a [create-from](/spec/glue#generates-create-from) runs is not a rule about a save. "Generate invoice" on a project month whose period has not ended is legitimate — the company decides when it invoices — but the person should be told first. A warning gated on the status the create-from moves its source to is asked of the person who invokes it, before anything is created:
+
+```yaml
+entities:
+  - name: ProjectMonth
+    checks:
+      - { kind: compare, field: periodEnd, op: lt, value: CURRENT_DATE, status: INVOICED, severity: warn,
+          message: "This month has not ended yet - invoice it anyway?" }
+
+generates:
+  - name: generate-invoice
+    from: ProjectMonth
+    to: Invoice
+    forEntity: ProjectMonth
+    sourceStatus: INVOICED      # the gate of the warning above
+    map: { Month: id }
+```
+
+- An invocation on a source that raises the warning is answered with the list of warnings (each a stable code and its message) and creates nothing: no target, no status move, no document number. The same invocation confirming those codes runs; the create-from's button asks the person as a save does and repeats the invocation.
+- The create-from's own refusals (`fromStatus`, `when`, a required `prompt` input) are decided first, so an invocation that would be refused is not asked. A source that raises no warning is never asked.
+- The kinds are `compare` (against a literal or another field of the same record), `requiredWhen` and `forbidWhen`.
+- The gate must be the `sourceStatus` of a create-from of the same model, from the entity declaring the check, that contributes a button. Any other gate is an authoring error: nothing would ever ask the warning.
+- It is asked on that invocation only — not when the record is saved, and not by a transition, a process step or an event-driven create-from writing the same status, which are not stopped. A gated check that does not declare `severity: warn` refuses the move as before.
+
+::: info Normative
+`severity: warn` MUST be accepted together with a `status:` gate on `compare`, `requiredWhen` and `forbidWhen` when the gate is the `sourceStatus` of a create-from of the same model whose `from` is the entity declaring the check and which contributes a button, and MUST be rejected with every other gate. A conforming generator MUST evaluate such warnings on the source record when that create-from is invoked by a user, after the invocation's refusals and before anything is created, MUST answer an invocation that raises one or more unconfirmed warnings with the full list, creating nothing, moving no status and drawing no document number, and MUST run the same invocation when the caller confirms those warnings. A gated warning MUST NOT be asked on a save of the record, and MUST NOT stop a status move made by anything other than that invocation.
+:::
 
 ### duplicate with a status gate — refused at the move into a status
 
