@@ -273,6 +273,28 @@ widgets:
 
 `view: calendar` is also expressible as the role alias `function: Calendar`.
 
+### What a booked slot reads as
+
+A slot picker shows the booked slots of the days in view. `slots.title` names what such a slot
+reads as, the way `calendar.title` names what an event reads as: a field's value, or for a to-one
+relation the label of the record it refers to.
+
+```yaml
+- name: Appointment
+  view: slots
+  slots: { start: at, title: customer }   # a field, or a to-one relation
+  relations:
+    - { name: customer, kind: manyToOne, to: Customer, required: true }
+```
+
+Where the title is empty or its label cannot be read, the slot reads as the entity and the record's
+identity. Without `title:`, the entity's one required to-one relation other than `resource` is the
+title; with none or several there is none.
+
+::: info Normative
+`slots.title`, when present, MUST name a declared field or a to-one relation of the entity, and a violation MUST be reported as an authoring error. A conforming generator MUST label a booked slot with the booking's title - for a to-one relation the referenced record's display label, never its key - and MUST fall back to a label naming the entity and the record's identity when the title is empty or cannot be resolved. When `title` is absent and the entity declares exactly one required to-one relation other than `resource`, a generator MUST use that relation as the title. `title` MUST NOT change which writes the slot window or the booking check refuse.
+:::
+
 ### A view adds a page
 
 `view: calendar`, `view: range` and `view: slots` **add** a page; they never take one away. The entity keeps the page family its structure already implies — a list, a master-detail, or a document editor — and the view joins it:
