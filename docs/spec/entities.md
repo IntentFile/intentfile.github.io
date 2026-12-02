@@ -1062,6 +1062,14 @@ The total is recomputed from the guarded entity's own rows for the incoming reco
 
 A record with any of the aggregate's grouping keys unset **is not guarded at all**. It belongs to no key-tuple - the aggregate itself ignores such a row, and materialises no target row for it - so it contributes to no total and can breach no minimum: the write proceeds, nothing is refused, a `marker` reads as holding and a `setStatus` is not written. This is the guard's half of a rule the aggregate already states, and it keeps the two a pair of computations of the same total rather than of two different ones. A grouping key that must always be there is declared `required`, which is the better statement where it is true.
 
+#### A record leaving its key-tuple
+
+A blocking guard holds for the record that LEAVES a key-tuple as well as for the one that enters it: a receipt deleted after the stock it brought was issued, or re-pointed to another item, would take the item it leaves below `minimum` as surely as an over-issue would. Only a removal that moves the total towards the breach is refused - a positive value taken out; taking out a negative one (an issue) raises the total and always goes through. A record deleted together with a record that owns it is held to the same rule, unless that record is the target of one of the aggregate's grouping keys: the whole tuple goes with it.
+
+::: info Normative
+A guard with `outcome: block` MUST also hold for a record that leaves its key-tuple - deleted, deleted together with a record that owns it, or updated into another one: when the record's own value is positive and the total of the rows left in the tuple it leaves is below `minimum`, the delete or the update MUST be refused with `message`, and MUST write nothing. A removal whose value is zero or negative MUST NOT be refused. A record deleted together with the target of one of the aggregate's grouping keys MUST NOT be refused. A guard with `outcome: task` or `outcome: reject` is not applied to a removal.
+:::
+
 `outcome: task` stamps a flag; it does not create or route to a task. A workflow [decision](/spec/processes#decision-steps) reads the marker and routes the record - the two constructs compose, and the guard is the part that computes.
 
 ## Role-scoped field visibility — `visibleTo`
