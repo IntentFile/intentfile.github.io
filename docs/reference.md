@@ -95,13 +95,13 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [`generates`](/spec/glue#generates-create-from) | one-click document-from-document cloning |
 | [`generates.when`](/spec/glue#who-may-run-it-when) | a condition over the source's own values the create-from must satisfy, refused with `whenMessage` |
 | [`generates.items.where`](/spec/glue#which-source-rows-become-lines-where-refuse) | which of the source document's rows become target lines - and what an unqualified one costs |
-| [`generates.items.backLink`](/spec/glue#consumed-rows-backlink) | mark each source row with the document it became a line of, in the same unit - a marked row never becomes a line again |
+| [`generates.items.backLink`](/spec/glue#consumed-rows-backlink) | mark each source row with the document it became a line of, in the same unit - a marked row never becomes a line again, and deleting the line that carries it applies the relation's delete rule to it |
 | [`generates.items.fromReport` / `generates.undo`](/spec/glue#lines-read-from-a-report-fromreport-and-undo) | lines read from a balance report's result rows, refused on a second run, undone by the target's reversal |
 | [`generates.fromReport` / `generates.backReference`](/spec/glue#one-record-per-report-row-fromreport-and-undo-delete) | one record per balance report row, refused on a second run, undone by deleting exactly those records |
 | [`generates.prompt` / `generates.link`](/spec/glue#recorded-from-the-document-it-settles-prompt-and-link) | ask for what the source cannot supply (defaults read off the source), and write the source's link row to the new target in the same unit |
 | [`generates.event`](/spec/glue#event-driven-creation-event) | mint the document on a source event - a status write, a create, or a process step |
 | [`generates.event.mode`](/spec/glue#cardinality-mode-once-append) | one target per source (`once`, default) or one per delivered event (`append`) |
-| [`generates.sourceStatusOnRetire`](/spec/glue#a-retired-target-returns-its-source) | the completion hook's inverse: retiring the generated target - of this model or [of another](/spec/glue#a-target-another-model-owns) - returns the source, and the trigger re-fires |
+| [`generates.sourceStatusOnRetire`](/spec/glue#a-retired-target-returns-its-source) | the completion hook's inverse: retiring or deleting the generated target - of this model or [of another](/spec/glue#a-target-another-model-owns) - returns the source, and the trigger re-fires |
 | [`reversals`](/spec/glue#reversals-reverse-a-booked-document-red-storno) | a manual Reverse on a posted document - its negated twin, linked both ways |
 | [`resolves`](/spec/glue#resolves-fill-a-relation-from-a-register-valid-on-a-date) | fill a to-one from the register row valid on the record's date |
 | [`resolves[].copy`](/spec/glue#copy-the-values-the-covering-row-names) | scalars of the covering row written onto empty record fields on the record's own write, and shown by the form before the save |
