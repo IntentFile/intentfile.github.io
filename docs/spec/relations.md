@@ -300,6 +300,49 @@ Field visibility rules (a role-scoped or otherwise withheld property) apply to a
 :::
 
 
+## banners
+
+`visibleWhen` hides what a state makes irrelevant. A banner says what a state makes urgent: a line at the top of the record page, with the action that resolves it.
+
+```yaml
+- name: Order
+  related:
+    - { entity: Shipment }
+  banners:
+    - text: "The last shipment failed: {failure}"
+      variant: negative
+      related: { entity: Shipment, row: latest, when: "status == FAILED" }
+      action: RetryShipment
+    - text: "This order is on hold."
+      variant: warning
+      when: "status == ON_HOLD"
+```
+
+A banner holds when its condition does: `when` over the record, `related:` over one of the entity's own [`related`](#related) registers — its newest row (`row: latest`, the highest key) or any of its rows (`row: any`) — or both, when both hold. The `{field}` placeholders of its text are read from the row the condition tested: the record, or the related row. Its `action`, an action, transition or create-from of that row's entity, is offered on the banner while that row's actions offer it.
+
+| Key | Meaning |
+| --- | --- |
+| `text` | the message, translatable; `{field}` placeholders name the subject row's own fields |
+| `variant` | `information` (default), `warning` or `negative` |
+| `when` | a condition over the record, in the `visibleWhen` grammar |
+| `related` | `{ entity, via, row, when }` - a condition over a row of one of the entity's registers |
+| `action` | an action, transition or `generates:` entry of the subject's entity, offered on the banner |
+
+On the page of an entity whose [`function`](/spec/entities#function-the-presentation-role) is `Document` the banners are shown while the document is edited as well as in preview: that page is where a document is worked on, and where its actions are offered.
+
+::: info Normative
+A conforming generator MUST render each banner whose condition holds on the entity's record page while it previews the record — and, on the page of an entity whose `function` is `Document`, also while it edits the saved record — as an alert of the banner's `variant` placed between the pending-task strip and the form or document. While a record is edited, the banners MUST be evaluated against the record as it was last read from the endpoint, not against unsaved edits, and MUST be evaluated again whenever the page reads the record again; a record that is not saved yet shows none.
+
+A banner MUST declare `when`, `related` or both, and with both it holds only when both do. `related.row: latest` MUST test only the register's row with the highest key; `related.row: any` holds when any row satisfies `related.when`; a register without rows holds no banner, and a failed read of the register MUST show none.
+
+The text MUST be seeded into the default-language catalog and its placeholders filled from the subject row — the record for `when`, the tested related row for `related` — a date placeholder formatted as a date. An `action` MUST be rendered on the alert only while the subject's actions offer it to that row, and running it MUST evaluate the banners again without reloading the page.
+
+A banner is presentation only: it MUST NOT change what the endpoint accepts.
+
+The following MUST be reported as authoring errors: a banner without `text`; a `variant` other than `information`, `warning` or `negative`; a banner with neither `when` nor `related`; a condition that is not a valid `visibleWhen` condition; a `related.entity` that is not one of the entity's registers, a match that is ambiguous without `via`, and a cross-model register; a `related` without `when`, or with a `row` other than `latest` or `any`; a placeholder that is not a field of the subject row; and an `action` that is not an action, transition or `generates:` entry whose `forEntity` is the subject's entity.
+:::
+
+
 ## See also
 
 - [Entities & fields](/spec/entities) — the fields and attributes a relation connects.
