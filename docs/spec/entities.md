@@ -447,6 +447,12 @@ A calculated action is part of the record a write would store, so the write's [c
 A generator MUST evaluate the create-time and update-time checks against the record with its calculated actions applied, as with its calculated expressions, in declaration order, an action taking precedence over an expression on the same slot; the submitted record MUST NOT be changed by that evaluation. An action MAY be invoked more than once for one write, and for a write that is then refused, so it MUST compute its value from the record and change nothing else: no write, no message, no number drawn from a series.
 :::
 
+An action that derives a field whatever the request carries does not hide the request's value from the checks. A value the request sends for such a field is judged as well, in the record it was sent for: a timesheet sent with project A and the customer of project B is refused by the `agree` on its customer, not stored with A's customer and answered as a success. A request that leaves the field out, or sends the derived value, is judged once; an update that sends the stored value back is judged on the derived value alone, because a form sends the whole record. A value no check refuses is replaced by the derived one.
+
+::: info Normative
+When a request carries a value of its own for a field a calculated action derives, a generator MUST also evaluate the refusing checks against the record as it will be stored with that value in place, and MUST refuse the write when one of them fails. On a create a value is the request's own when it is present and differs from the derived value; on an update when it is present and differs from both the derived value and the stored one. Numeric values MUST be compared by amount. A `readOnly` field's value in a request is never the request's own. A value no check refuses MUST be replaced by the derived value, and the calculated actions MUST NOT be invoked again for this evaluation.
+:::
+
 ### roundTo - an amount in its currency's minor units
 
 A money amount is stated in a currency, and a currency has its own number of decimals: none for a yen, two for a euro, three for a dinar. A column's `scale` is one number for every row, and an expression cannot read the currency, so a yen invoice line of 3 x 333.33 would store 999.99. `roundTo:` names where the record finds the digits:
