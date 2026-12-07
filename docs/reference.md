@@ -52,6 +52,7 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [`uses`](/spec/relations#multi-model-applications) | reuse entities owned by another intent model |
 | [`uses[].optional`](/spec/relations#a-dependency-that-may-be-absent-optional) | a dependency the application may not ship - where its model is absent, the relations to it and the checks, list entries, form fields, roll-ups and reports naming them are left out of the generated model and reported, instead of the generation failing |
 | [`related`](/spec/relations#related) | a read-only register of the records referencing this entity, on its own page |
+| [`banners`](/spec/relations#banners) | an alert on the record page while a condition over the record, or over its latest or any related row, holds - with the action that resolves it; presentation only |
 | [`processes`](/spec/processes#processes) | workflows: user tasks, decisions, waits, boundary timers |
 | [task assignment](/spec/processes#task-assignment) | route a user task to a role, the record owner, or a relation walk |
 | [`onClaim` / `onUnclaim`](/spec/processes#onclaim-onunclaim-hold-the-record-while-its-task-is-claimed) | on a user task: the status the trigger record holds while the task is claimed, and returns to when it is unclaimed |
