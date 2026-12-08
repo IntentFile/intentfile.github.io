@@ -96,6 +96,29 @@ A row holding no value in the target column is still in the report while the inp
 
 The target is a **field**: a relation itself is not one (name a field of it), and boolean and long-text fields are not parameterizable. A balance report declares its own `fromDate`/`toDate` window and may add further parameters, but not redeclare those two; a ledger report additionally declares its `account`.
 
+### A row opens the records it counts
+
+A report row links to the source's list, filtered by the row's dimension values, so the twelve tickets a row counts are one click away. A report carries the link when it is a plain aggregation — no `kind:`, no ageing buckets, measures declared — with no `filter` and no lifecycle scope in force; when its source is an entity of the same model with its own browse page, not a composition child; and when every dimension is a column of the source's list that is a bare same-model to-one relation, matched by its label, or an `integer`, `decimal` or `boolean` field, matched by its value. A row whose dimension is empty is plain text.
+
+A report read for a period keeps its links. Its parameters are **one date window** when every one of them is a `ge` or an `le` bound, at most one of each, over the same `date` or `timestamp` field of the source, and that field is a column of the source's list:
+
+```yaml
+reports:
+  - name: OrdersByStatus
+    source: Order
+    dimensions: [status]
+    measures: ["count(*)"]
+    parameters:
+      - { name: fromDate, target: orderedOn, op: ge }
+      - { name: toDate,   target: orderedOn, op: le }
+```
+
+The link then carries the window beside the row's dimension values, and the list shows the row's records of that window only, the date range in view as a filter of its own. The window is the one the row was counted in: the values the reader chose, or each bound's `initial` where the report is read untouched, as on a dashboard tile. A bound left at "all time" adds nothing. Any other parameter, a bound over a `relation.field` path, and a window over a date the list does not show leave the rows as plain text.
+
+::: info Normative
+A report whose `parameters` are one date window, and which meets every other condition above, MUST link its rows as a report without parameters does, and the link MUST carry the window the row was counted in. The list MUST apply the window as an inclusive range of whole days before it first reads, together with the dimension filters. A report with any other parameter, or whose window is over a field that is not a column of the source's list, MUST NOT link its rows.
+:::
+
 ### Chart
 
 `chart:` renders the report page as a chart instead of a table (the page keeps a table / chart toggle, so filters, export and print still work). A chart wants exactly one dimension and one or more measures — the dimension labels the axis and each measure becomes a series:
