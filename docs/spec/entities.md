@@ -120,6 +120,7 @@ not a `string`, or beside `pattern`, is an authoring error reported at parse tim
 | `function:` | an explicit presentation role (see [function](#function-the-presentation-role)) |
 | `order:` | sequences form controls and list columns |
 | `duplicable:` | adds a *Duplicate* button that clones a document through the normal create path (see [what a copy does not carry over](#what-a-copy-does-not-carry-over)) |
+| `createItems:` | creating a record with a source document picked copies that document's lines (see [createItems](#createitems-a-plain-create-copies-the-sources-lines)) |
 | `imports:` | injects import lines into the generated data-access layer (pairs with calculated actions) |
 | `aggregate: true` | on a document master's numeric field, keeps it equal to the sum of the items' same-named field |
 | `kind: setting` | marks the entity as nomenclature / configuration (see [Setting entities](#setting-entities)) |
@@ -156,6 +157,33 @@ Copying everything else is wrong for the fields a business rule says must be fre
 The clone is built in this order: the built-in drops (primary key, audit columns, the `function: EntityStatus` relation, the `number:` field, every `readOnly` and `aggregate` property), then the `reset:` names, then the `defaults:` assignments, then every remaining property copied from the source. `now` resolves against the acting user's local calendar, never UTC - east of Greenwich a UTC-derived date is yesterday for the last hours of every day. `duplicable: true` alone behaves as it always did.
 
 Invalid, and reported when the model is read: a `reset` or `defaults` name that is not a field or a to-one relation of the entity; a name that is one of the built-in drops, which the *Duplicate* decided long before reading this block; the same name in both keys; `now` on a property that is not a `date`, `month` or `week`; a `reset` of a required value the create cannot fill on its own - a field with neither a `defaultValue` nor a create-time rule, or a to-one relation that declares no `init:` - which would make every copy fail; and a `duplicable` value that is neither `true`, `false` nor a mapping.
+
+### createItems — a plain create copies the source's lines
+
+A document that a [create-from](/spec/glue#generates-create-from) makes from a source document is usually also created on its own - from its own form, or by a client - with the source picked in a to-one relation. A create-from copies the source's lines only through its button on the source; `createItems` says which lines the plain create copies:
+
+```yaml
+- name: VatProtocol
+  function: Document
+  relations:
+    - { name: PurchaseInvoice, kind: manyToOne, to: PurchaseInvoice }
+  createItems:
+    via: PurchaseInvoice          # the to-one of this entity that names the source document
+    from: PurchaseInvoiceItem     # the source document's line entity
+    to: VatProtocolItem           # this entity's own line entity
+    map: { name: name, quantity: quantity, price: price }
+    defaults: { note: copied }    # optional
+```
+
+`from`, `to`, `map` and `defaults` have the meaning they have in a create-from's mirrored `items:` block; the source document is the record `via` points at, in another model when that relation is cross-model.
+
+The record and its copied lines are created as one unit: a line the `to` entity refuses means no record is created, and the refusal names the source line it was mapped from. A copied line is an ordinary line - it counts in the record's aggregates and is edited and deleted like one typed by hand. A line the caller adds after the create is one more line beside the copied ones.
+
+::: info Normative
+When a record of an entity declaring `createItems` is created with its `via` relation set, a conforming generator MUST create, as one unit with the record, one `to` row for each `from` row of the record `via` names, filled by `map` and `defaults` and pointing at the created record; if a row is refused, the record MUST NOT be created, and the refusal MUST identify the source row. The copy MUST apply to every create a client makes of the entity, not only to the generated form, and each copied row MUST pass the rules a row created by hand passes. A create with `via` empty, an update of the record, a record created by a create-from, and a Duplicate MUST NOT copy.
+:::
+
+Invalid, and reported when the model is read: a `via` that is not a to-one relation of the entity, or is its composition; a `from` that holds no to-one to the source document's entity; a `to` that is not a composition child of the entity; an empty `map`; a `map` or `defaults` key that `to` does not declare; a `map` value that `from` does not declare; and a `map` key naming the `to` row's reference to the record, which the copy sets. `where`, `refuse`, `backLink` and `fromReport` are keys of a create-from's `items:` and are not keys of `createItems`.
 
 ## normalize — the stored form
 
