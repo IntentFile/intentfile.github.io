@@ -33,7 +33,7 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [`checks`](/spec/entities#checks-declarative-validations) | cross-field / cross-line validations; every refusal a person reads is a [translated catalog entry](/spec/entities#every-refusal-is-a-catalog-entry) |
 | [`checks: compare` `than:` formula](/spec/entities#against-another-record-a-gated-than-formula) | a gated comparison against a formula over one related record, read at the move into the gate status |
 | [catalog `<key>_<category>` / `{name, lowercase}`](/spec/data#ui-labels) | a catalog message's plural form picked by its `count`, and a label lower-cased inside a sentence |
-| [`checks: severity: warn` / `duplicate` / `itemsCompare`](/spec/entities#severity-warn-warn-and-confirm-instead-of-refuse) | a check the person saving confirms instead of a refusal |
+| [`checks: severity: warn` / `duplicate` / `itemsCompare`](/spec/entities#severity-warn-warn-and-confirm-instead-of-refuse) | a check the person saving confirms instead of a refusal; with an `id`, confirmed by the stable code `<Entity>_<id>` |
 | [`checks: duplicate` + `status` + `among`](/spec/entities#duplicate-with-a-status-gate-refused-at-the-move-into-a-status) | a duplicate refused at the move into a status, counting only rows in the listed statuses |
 | [`checks: kind: guard`](/spec/entities#kind-guard-a-precondition-over-an-aggregate) | a precondition over an aggregate: block, mark for a task, or reject |
 | [`checks: kind: exists`](/spec/entities#kind-exists-a-write-that-needs-a-matching-row-of-another-entity) | a write refused unless a row of another entity - of this file or a `uses:` model - carries the values `match` reads off the record; a null value skips it |

@@ -1002,6 +1002,12 @@ Every other check refuses the write. Some rules are not refusals: a second custo
 
 A warning is enforced where the record is written, not only in a form: an unconfirmed write is answered with the list of warnings (each a stable code and its message) and nothing is written; the same write repeated with the codes it confirms goes through. A confirmation covers only the codes it names. A process step or a scheduled job writes on nobody's behalf and is never stopped by a warning.
 
+A warning's code is the name the caller confirms it by. A check that declares an `id` gives its warning that name: the code is `<Entity>_<id>` (`Customer_highDiscount`), the last segment of the message's translation key, and it survives any edit of the entity's `checks:` list. A check without an `id` is named by its kind and position, which an added, removed or moved check changes - so a warning that an integration or a test confirms by code declares an `id`.
+
+::: info Normative
+The code of a warning whose check declares an `id` MUST be `<Entity>_<id>`, and MUST NOT depend on the position of the check among the entity's checks. The code of a warning whose check declares no `id` MUST be derived from the entity, the check's kind and its position, and MUST NOT be of the form `<Entity>_<id>`. A warning MUST be confirmed only by its own code: a conforming generator MUST NOT accept a positional code for a check that declares an `id`. A check without an `id` that stays in a model generated without an optional dependency MUST keep the code it has when nothing is left out.
+:::
+
 ### duplicate with a status gate — refused at the move into a status
 
 A `duplicate` with a `status:` gate is not a warning: it refuses the move into that status while another record with the same values holds one of the statuses `among` lists. Two draft bills from one supplier with the same supplier invoice number may coexist (a recurring schedule drafts with a placeholder, a clerk re-keys a bill), but the second may not be approved while the first is approved, partially paid or paid — the same paper booked twice. A `unique:` key is wrong here, because it refuses the drafts and keeps refusing after a bill is cancelled.
