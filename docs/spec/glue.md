@@ -119,6 +119,32 @@ A generator MUST seed the default-language catalog with every notify block's `su
 A recipient that resolves to no address is a **no-op** — recorded and skipped, so a record with nobody to notify never stalls a flow. A `transitions[].notify` can never fail its transition: the status flip is the contract and is already applied when the message is attempted, so a delivery failure is recorded and the transition still succeeds. A sending process step, whose whole purpose *is* the message, fails instead — so the platform's own retry applies.
 :::
 
+### One look for every message: `mailLayouts`
+
+The messages of one application usually share a look - a header, a card around the content, a footer saying why the recipient gets the mail. That look is declared once, as a named layout with a `{content}` slot for the block's own text, and every notify block takes it:
+
+```yaml
+mailLayout: standard                 # the default every notify block takes
+mailLayouts:
+  - name: standard
+    html: |
+      <table><tr><td class="header">Acme</td></tr>
+      <tr><td>{content}</td></tr>
+      <tr><td class="footer">You get this e-mail because you placed a request.</td></tr></table>
+    body: |
+      {content}
+
+      -- Acme
+```
+
+`mailLayouts` is a top-level list. A notify block names a layout with `layout: <name>`; without the key it takes the top-level `mailLayout` default, and `layout: none` keeps it out of that default. The block's `html` goes in the layout's `html` slot and its `body` in the layout's `body` slot; `subject` is never wrapped.
+
+::: info Normative
+A layout has a `name` and at least one of `html` and `body`; each of them MUST be a non-blank string carrying `{content}` exactly once. A layout without either, a duplicate name, the name `none`, and a key other than `name`, `html` and `body` MUST be rejected, as MUST a `layout` or a `mailLayout` naming no declared layout.
+
+The message of a block that takes a layout is the layout's `html` with `{content}` replaced by the block's `html`, and the layout's `body` with `{content}` replaced by the block's `body`. A part the block does not declare MUST stay absent - a layout MUST NOT give a block an `html` form it did not write - and a part the layout does not declare is the block's as written. The wrapped text is the message's text for every rule of the block: its placeholders, the layout's own included, resolve and are escaped exactly as the block's, and it is what is translated. A model declaring no `mailLayouts` MUST generate as before.
+:::
+
 ### Links back to the application: `{recordUrl}`, `{inboxUrl}`, `{appUrl}`
 
 A notification that cannot be acted on is a notification that gets ignored. "You have an approval waiting" is only useful if it carries the way back to the record, so `subject` and `body` accept three reserved link placeholders alongside the field ones:
