@@ -39,7 +39,7 @@ fields:
 | `pattern` | an input-format regular expression the value must match (string / text fields only) |
 | `normalize` | the transforms that bring a `string` / `text` value to its stored form before the length check, `pattern` and `checks` read it - `trim`, `strip: "<characters>"`, `upper`, `lower`, `emptyToNull` (see [normalize](#normalize-the-stored-form)) |
 | `patternMessage` | what a value off the field's `pattern` is refused with, instead of the generic sentence quoting the regex: written in the default language and translated like a check message, `{label}` (the field's caption) and `{pattern}` interpolated; shown on the server's refusal, which names the field, and as the form input's hint. Requires `pattern` |
-| `format` | a named input format instead of a `pattern`: `email` or `iban` (see [format](#format-a-named-input-format)) |
+| `format` | a named input format instead of a `pattern`: `email`, `iban` or `url` (see [format](#format-a-named-input-format)) |
 | `defaultValue` | the field's default: the column default, the reason a `required` field is not demanded from the caller, and the value a **new** row is seeded with in the UI (see [Field defaults](#defaultvalue-field-defaults)) |
 | `unique` | a UNIQUE constraint (e.g. a code or business key); `{ ignoreCase: true }` on a `string` / `text` field refuses a value another record holds in any letter case (see [unique: ignoreCase](#unique-ignorecase-a-key-in-any-letter-case)) |
 | `single` | on a `boolean`: at most one row holds `true`, among every row or per a to-one relation's value (`single: { per: <relation> }`); a write taking the flag demotes the holder, or is refused with `onConflict: refuse` (a conflict naming the field, in the reader's language, with the entity, the field and the scope named by their translated labels). With `required: true` the flag never leaves a scope that has rows without a holder: the holder can be neither written `false` nor deleted until another row takes the flag (invalid input naming the field, in the reader's language, with the entity and the field named by their translated labels); a scope's first row may be created without it, and its last row may be deleted |
@@ -87,6 +87,7 @@ A `string` field may name its format instead of writing a `pattern`:
 fields:
   - { name: email, type: string, length: 320, format: email }
   - { name: iban,  type: string, length: 34,  format: iban, normalize: [strip: " ", upper] }
+  - { name: requestUrl, type: string, length: 2000, format: url }
 ```
 
 - `email` - an e-mail address: the canonical address shape, and an e-mail input on the form.
@@ -94,6 +95,11 @@ fields:
   letters and digits) **and** its check digits. A regular expression sees only the shape, so
   `BG00BNBG96611020345678` would pass a `pattern`. Its check digits fail ISO 7064 MOD 97-10, so
   `format: iban` refuses it.
+- `url` - an absolute `http` or `https` address with a host. The input is a URL input, and wherever
+  the value is shown rather than edited - a record's page, a list cell, a panel's rows, a task form's
+  read-only field - it is a link that opens in a new tab. Only a value of that shape becomes a link:
+  a stored value of any other shape, written before the format was declared or imported, is shown
+  as text, so a `javascript:` value never becomes a link.
 
 The value is checked as stored, after the field's `normalize` transforms. An IBAN typed in its
 printed form (`BG80 BNBG 9661 1020 3456 78`) is accepted when the field declares
@@ -107,6 +113,13 @@ by moving its first four characters to the end and replacing every letter by its
 (`A` = 10 ... `Z` = 35) leaves a remainder of 1 when divided by 97. The value MUST be checked after
 the field's `normalize` transforms, and the refusal MUST name the field. `format` on a field that is
 not a `string`, or beside `pattern`, is an authoring error reported at parse time.
+
+A conforming generator MUST refuse, on a create and on an update, a non-blank value of a field
+declaring `format: url` unless it is an absolute address whose scheme is `http` or `https`, followed
+by `://`, a non-empty host and no whitespace; the refusal MUST name the field. Every generated surface
+that shows the field's value rather than editing it MUST render a value of that shape as a link to it
+that opens in a new browsing context with `noopener` and `noreferrer`, and MUST render any other
+stored value as text. Following such a link from a row MUST NOT also open the row.
 :::
 
 ### Entity-level attributes
