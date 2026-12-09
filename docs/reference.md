@@ -80,6 +80,7 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [`{shareUrl}`](/spec/glue#a-share-link-in-the-message-shareurl) | a share link to the issued copy of the record, created when the message is sent - for the reader without an account |
 | [`fileName`](/spec/presentation#naming-the-rendered-file-filename) | the name a rendered document is stored or attached under - a pattern over the record's own data |
 | [`schedules`](/spec/glue#schedules) | cron: notify or generate records per matching row; `where` values may be moments relative to the firing; a generation's `children` take a row rule (`where`, one relation hop) and may leave out a child the target refuses (`onRefused: skip`) |
+| [`schedules[].delegate`](/spec/glue#delegate-a-clock-for-hand-written-code) | hand a tick's work to a hand-written handler - once per row the schedule selects, or once per firing without an `entity`; the schedule's only action. A schedule's `cron` may be `@config:KEY`, read when the job is registered |
 | [`integrations`](/spec/glue#integrations-outbound-http) | outbound HTTP on a data change |
 | [`inbound`](/spec/glue#inbound-arrivals-from-outside) | records arriving from outside: a webhook, a queue/topic message, a dropped file |
 | [`inbound.accept` / `inbound.map`](/spec/glue#reading-an-arrival-as-an-envelope-accept-map) | read an arrival as an envelope: gate on its type and version, map its keys onto the record, resolve a business key to a relation |
