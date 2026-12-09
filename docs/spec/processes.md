@@ -213,6 +213,22 @@ When the task is claimed, by whatever path, the record moves to the `onClaim` va
 
 The two are declared together, each `{ setRelationField, value }` on the same to-one relation of the trigger record, with different values (a seeded name or a record id). On the lifecycle status, the lifecycle must declare both edges - here DRAFT to SUBMITTED and back. A task that leaves without completing (a boundary timer, a cancelled instance) does not move the record back.
 
+### stamp - who completed the task, and when, on its record
+
+Nearly every approval wants its decision's author and time on the record it decided - on its page ("approved by, approved at"), in a list, a report or a notification body. `stamp` writes both when the task is completed:
+
+```yaml
+- { name: review, kind: userTask,
+    args: { assignee: approver, form: ReviewRequest,
+            stamp: { by: decidedBy, at: decidedAt } } }
+```
+
+`by` names a string field of the trigger record, which receives the completer's login, or a to-one relation of it to the entity that declares `identity`, which receives the completer's record. `at` names a timestamp field, which receives the moment of completion. Either may stand alone. Both are written as part of the completion, by whatever path it comes, and by the implementation rather than through a form - so the stamped fields can be `readOnly: true`. The stamp does not re-fire update reactions, and a task completed again stamps again.
+
+::: info Normative
+A user task declaring `stamp` MUST, when it is completed by any path and as part of that completion, write the moment of completion into the `at` field and who completed the task into the `by` member of the process's trigger record: the completer's login into a string field, or, into a to-one relation, the record of the identity entity whose identity value is that login. A stamp that cannot be written MUST fail the completion. When no identity record maps to the completer, the relation MUST be left unchanged and the rest of the stamp written. The completer MUST be the one the implementation recorded at completion, never taken from the request's data. A `stamp` that is not a map naming `by`, `at` or both, any other key, a process without a trigger entity, a `by` that is neither a string field nor a to-one relation of the trigger record, a relation whose target declares no `identity`, an `at` that is not a timestamp field of the trigger record, and a `stamp` on a step that is not a user task MUST be reported as authoring errors.
+:::
+
 ## forms
 
 ```yaml
