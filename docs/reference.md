@@ -78,6 +78,7 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [notify link placeholders](/spec/glue#links-back-to-the-application-recordurl-inboxurl-appurl) | `{recordUrl}` / `{inboxUrl}` / `{appUrl}` - a message that carries the way back into the application |
 | [the notify block / `attach: print`](/spec/glue#the-notify-block-and-attach-print) | send a message about a record - with the record's own document attached - from a process step, a transition or a schedule; `language` / `languageFrom` set the language of the document and of the translated texts alike |
 | [`{shareUrl}`](/spec/glue#a-share-link-in-the-message-shareurl) | a share link to the issued copy of the record, created when the message is sent - for the reader without an account |
+| [`{#if}` in a notify text](/spec/glue#a-line-that-depends-on-the-record-if) | keeps or leaves out a sentence of a message on a value being set or on a comparison over the record |
 | [`fileName`](/spec/presentation#naming-the-rendered-file-filename) | the name a rendered document is stored or attached under - a pattern over the record's own data |
 | [`schedules`](/spec/glue#schedules) | cron: notify or generate records per matching row; `where` values may be moments relative to the firing; a generation's `children` take a row rule (`where`, one relation hop) and may leave out a child the target refuses (`onRefused: skip`) |
 | [`integrations`](/spec/glue#integrations-outbound-http) | outbound HTTP on a data change |
