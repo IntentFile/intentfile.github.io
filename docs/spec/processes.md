@@ -198,6 +198,16 @@ Every segment of `path` is a **to-one relation** — the first of the trigger en
 
 `fallback` is **required** and names the candidate group. The walk is resolved when the task is reached, not when the process starts — so a relation an earlier step of the same process set is visible — and when it resolves to nobody (a null hop, a missing record, a blank identity) the task is created **unassigned** and the fallback group can still claim it. That is what makes the unresolvable case total: a resolver path can never mint a task nobody can see.
 
+A task that more than one role may decide names them as a list: each name is a candidate group of the task, so a user holding any of the roles may claim it, and nobody needs a third role made for both groups' people. A walk's `fallback` takes the same list.
+
+```yaml
+- { name: review, kind: userTask, args: { assignee: [approver, moduleAdmin], form: ReviewRequest } }
+```
+
+::: info Normative
+An `assignee` - or a walk's `fallback` - may be a list of role names. Each name must become a candidate group of the task, resolved as a single name is, and a user holding any of the roles must be able to claim and complete the task as a user holding a single-name assignee's role can. An empty `assignee` list, and a list entry that is not a role name - `personal`, a relation walk, or a blank - must be reported as authoring errors. The report of a role-literal `assignee` that no `permissions` entry declares must cover each name of the list.
+:::
+
 ### onClaim / onUnclaim - hold the record while its task is claimed
 
 A process started when a document is created reaches its first user task while the document is still in the status it was created in, so a `forbidWhen: "SalesOrder.Status != DRAFT"` on its lines freezes nothing while the approver decides. `onClaim` and `onUnclaim` move the trigger record while the task is claimed:

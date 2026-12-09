@@ -53,7 +53,7 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [`uses[].optional`](/spec/relations#a-dependency-that-may-be-absent-optional) | a dependency the application may not ship - where its model is absent, the relations to it and the checks, list entries, form fields, roll-ups and reports naming them are left out of the generated model and reported, instead of the generation failing |
 | [`related`](/spec/relations#related) | a read-only register of the records referencing this entity, on its own page |
 | [`processes`](/spec/processes#processes) | workflows: user tasks, decisions, waits, boundary timers |
-| [task assignment](/spec/processes#task-assignment) | route a user task to a role, the record owner, or a relation walk |
+| [task assignment](/spec/processes#task-assignment) | route a user task to a role - or several, `assignee: [a, b]`, each a candidate group - the record owner, or a relation walk |
 | [`onClaim` / `onUnclaim`](/spec/processes#onclaim-onunclaim-hold-the-record-while-its-task-is-claimed) | on a user task: the status the trigger record holds while the task is claimed, and returns to when it is unclaimed |
 | [`abortOn`](/spec/processes#aborton-cancel-the-instance-on-a-terminal-status) | cancel the running instance when the document reaches a terminal status |
 | [`retry` / `onError`](/spec/processes#retry-onerror-a-steps-failure-is-part-of-the-model) | a declared retry cycle and an error route for a calling step, with `{error}` recording the final attempt's message on the record |
