@@ -77,6 +77,7 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [`notifications`](/spec/glue#notifications) | email on an event of the axis |
 | [notify link placeholders](/spec/glue#links-back-to-the-application-recordurl-inboxurl-appurl) | `{recordUrl}` / `{inboxUrl}` / `{appUrl}` - a message that carries the way back into the application |
 | [the notify block / `attach: print`](/spec/glue#the-notify-block-and-attach-print) | send a message about a record - with the record's own document attached - from a process step, a transition or a schedule; `language` / `languageFrom` set the language of the document and of the translated texts alike |
+| [`mailLayouts` / `notify.layout`](/spec/glue#one-look-for-every-message-maillayouts) | a named mail layout declared once, with a `{content}` slot for each block's `html` and `body`; `mailLayout` names the default, `layout: none` opts a block out |
 | [`{shareUrl}`](/spec/glue#a-share-link-in-the-message-shareurl) | a share link to the issued copy of the record, created when the message is sent - for the reader without an account |
 | [`fileName`](/spec/presentation#naming-the-rendered-file-filename) | the name a rendered document is stored or attached under - a pattern over the record's own data |
 | [`schedules`](/spec/glue#schedules) | cron: notify or generate records per matching row; `where` values may be moments relative to the firing; a generation's `children` take a row rule (`where`, one relation hop) and may leave out a child the target refuses (`onRefused: skip`) |
