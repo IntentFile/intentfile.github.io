@@ -13,6 +13,7 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [field / relation attributes](/spec/entities#fields) | uniqueness, layout, read-only, dropdown filtering, cascades |
 | [`entities.unique`](/spec/entities#unique-a-business-key-over-more-than-one-field) | a business key spanning more than one field or to-one relation |
 | [`unique: { ignoreCase: true }`](/spec/entities#unique-ignorecase-a-key-in-any-letter-case) | a field key that refuses a value another record holds in any letter case, while the stored value keeps its case |
+| [`generated: { from }`](/spec/entities#generated-from-where-generated-keys-start) | the first value a generated primary key takes, and the floor a seed import never moves the key counter below, so generated keys stay out of a seeded key range |
 | [`renamedFrom`](/spec/entities#renamedfrom-dropped-evolving-a-table-that-already-holds-data) | a field's former name: the stored column is renamed in place, so the values move with the new name |
 | [`entities.dropped`](/spec/entities#renamedfrom-dropped-evolving-a-table-that-already-holds-data) | former field / to-one relation names whose columns are removed, data included - a field merely deleted from the file keeps its column |
 | [`visibleTo`](/spec/entities#role-scoped-field-visibility-visibleto) | an allow-list of roles that may read one field, enforced on the wire |
