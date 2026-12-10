@@ -552,6 +552,7 @@ An import offers an **upload** to the users who may write the entity's rows, and
 - **Whole or nothing.** Every record is read and converted, and the `duplicateKey` checked against the rows already imported and against the file's other records, before any row is written — and then all of them are written in one transaction. An unreadable value rejects the file; a repeated key refuses it as a duplicate; either way nothing is written, so importing the same statement twice is harmless.
 - **Strict reading.** Bytes that are not valid in the declared encoding reject the file rather than being replaced, and a number using a separator the rules do not declare rejects it rather than being guessed.
 - **A ledger.** Every attempt — imported, duplicate or rejected — is recorded against the entity: the file's name and checksum, the number of records written, the outcome and its reason, who and when.
+- **Every refusal is in the reader's language.** A file that cannot be read, a record or a value of it that cannot be read, and a duplicate are each refused with a sentence in the language of the request, the translation key and its parameters beside the text: the record named by its position in the file, a column by its name, the value as the file holds it, a duplicate's key fields by their translated labels. A failure's own technical text never reaches the sentence.
 - **A hook after the import.** Rules that act on the imported rows — matching statement lines to open invoices — are logic, not intent: a conforming generator offers an extension point called with the rows once they are committed, whose failure does not undo the import.
 
 An import fills **fields only**: its target is an entity of the same model that is not a composition child and has no required to-one relation; `map` names fields (never the generated primary key) and covers every required field without a default; `duplicateKey` lists mapped fields. Each of these is an error at generation, not at the first upload.
@@ -645,7 +646,9 @@ Every reference an export makes — a field, a hop, a report column, a parameter
 
 Nothing is written approximately. A value wider than its positional field (unless the field truncates), a character the declared encoding cannot represent, or one the format does not allow MUST fail the run rather than be replaced, shifted or dropped — a filing with a silently substituted character is rejected by its recipient long after the run reported success.
 
-A run that fails MUST be recorded on the ledger with its reason, and its file MUST NOT remain stored. A run refused for a missing or unreadable parameter fails before anything is produced and records nothing.
+A run that fails MUST be recorded on the ledger with its reason, and its file MUST NOT remain stored; it is answered as a conflict (409 over HTTP): the data refuses the run, and its owner can fix the data and run it again. A run refused for a missing or unreadable parameter fails before anything is produced and records nothing.
+
+Every refusal of an export — a missing or unreadable parameter, a run that fails — MUST be a sentence in the language of the request, naming the record by its position in the file and the field by its name, and MUST NOT carry a failure's own technical text. The ledger records the reason as that request read it.
 
 The rows of an entity source MUST be written in a deterministic order: the declared `orderBy`, or the primary key.
 :::
