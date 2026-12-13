@@ -276,9 +276,10 @@ that declares `batch:` SHOULD declare a `generate.unique:` key, which makes a ro
 its own iteration. A conforming generator MUST handle at most `batch` rows in one tick, selected in
 ascending order of the source's key, and MUST continue an unfinished pass with following ticks that
 select after the last key handled, until a tick selects fewer than `batch` rows; a tick of one
-tenant MUST NOT overlap another tick of the same schedule in that tenant. It MAY keep the position
-of a pass in memory, so that a restart ends the pass, the rest waiting for the next `cron` tick. A
-schedule without `batch` MUST behave as before.
+tenant MUST NOT overlap another tick of the same schedule in that tenant. It MUST keep the position
+of a pass durably, per schedule and tenant, so that a restart resumes the pass after the last key
+handled and every instance of the application continues the same pass; two instances MUST NOT
+handle the same batch of one pass. A schedule without `batch` MUST behave as before.
 :::
 
 ### A `where` value relative to now — the staleness sweep
