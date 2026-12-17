@@ -118,6 +118,8 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [`translatable: false`](/spec/data#keys-are-not-translated) | keeps a key of a multilingual entity out of the translation table, so what a rule matches on cannot be translated out from under it |
 | [`permissions`](/spec/surfaces#permissions) | roles - the ones a person may be given |
 | [`permissions[].additive`](/spec/surfaces#permissions) | `true` adds the entry's role to the gates of the resources it binds and keeps the roles those gates already hold, the derived ones included |
+| [`tools`](/spec/surfaces#tools-what-an-application-offers-to-assistants) | the operations an application offers to an AI assistant acting for a person - a read of one record, a search, a report's rows or a hand-written endpoint - each with a description for the model that chooses it, offered only to who may read its source |
+| [`tools: false`](/spec/surfaces#tools-what-an-application-offers-to-assistants) | on a field or a to-one relation - it never leaves the application through a tool |
 
 ## Snippets
 

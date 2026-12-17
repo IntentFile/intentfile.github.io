@@ -78,6 +78,62 @@ An additive entry never removes a role from a gate: whether a resource keeps its
 A `permissions` entry declaring `additive: true` MUST add its role to the gates of every resource it binds - the read gate for a read action, the write gate and the read gate for a write action - and MUST NOT remove a role from them. A resource that only additive entries bind MUST keep the roles a generator derives for it as its gate, declared and not marked as roles a person may be given. A resource that another entry also binds is gated by that entry's roles and the additive role; a resource an `exclusive` entry binds stays closed to the roles a deployment adds to every gate. A composition child with no grants of its own follows its master's gate, the added roles included, and an additive entry binding the child itself adds to that gate. Every generated surface that reads the resource's gate MUST admit the added role. An entry declaring both `additive: true` and `exclusive: true` MUST be reported as an authoring error.
 :::
 
+## tools — what an application offers to assistants
+
+An AI assistant acting for a person reaches an application through **tools**: named operations, each with a description the assistant's model reads to decide when to call it. `tools:` declares the ones an application offers. Nothing is offered without it - a tool is a decision about one task, not a switch that opens an entity.
+
+```yaml
+tools:
+  - name: customer
+    description: Reads one customer by its id.
+    read: Customer
+  - name: find_customers
+    description: Finds customers by their city, their country or a part of their name.
+    search: Customer
+    by: [city, country]
+    text: [name]
+    fields: [name, city, country]
+  - name: customers_by_city
+    description: How many customers each city has.
+    report: CustomersByCity
+  - name: top_customers
+    description: The customers worth a call this week.
+    endpoint: custom.tools.TopCustomers
+```
+
+| Key | Meaning |
+| --- | --- |
+| `name` | required - the tool's name: lower snake case, at most 64 characters, unique among the file's tools |
+| `description` | required - what the tool answers and when to use it, written for the model that chooses it |
+| `read` | an entity of the file: the tool answers one of its records, found by its key |
+| `search` | an entity of the file: the tool answers a page of its records |
+| `report` | a report of the file: the tool answers its rows, the report's parameters as arguments |
+| `endpoint` | hand-written code of the application that answers the tool |
+| `by` | on a `search` - the fields and to-one relations a caller may narrow the records by, each an optional exact-match argument |
+| `text` | on a `search` - the `string` / `text` fields a caller's `query` argument is looked for in, whatever its letter case |
+| `fields` | on a `read` or a `search` - the fields and to-one relations a record is answered with; absent, every one not kept out of tools |
+
+A tool is governed by the permission of what it reads: a person who may read the entity or the report is offered the tool, and nobody else is shown it or answered by it. A [`visibleTo`](/spec/entities#role-scoped-field-visibility-visibleto) rule holds inside a tool as it does on a page.
+
+A field or a to-one relation that must never leave the application through an assistant - a tax number, a birth date, a salary - is declared **`tools: false`**. It is then in no tool's result, whatever the tool lists, and the application's own pages and API are unchanged by it.
+
+```yaml
+fields:
+  - { name: taxNumber, type: string, tools: false }
+```
+
+A tool only reads. An operation that changes data is not offered by this construct.
+
+::: info Normative
+A conforming generator MUST offer to an assistant exactly the tools the file declares, each under its `name` and with its `description`, and MUST offer none for a file without `tools:`. `name` MUST match `[a-z][a-z0-9]*(_[a-z][a-z0-9]*)*`, be at most 64 characters and be unique among the file's tools; `description` MUST be present. A tool MUST declare exactly one of `read`, `search`, `report` and `endpoint`; `by` and `text` MUST appear only on a `search`, and `fields` only on a `read` or a `search`. `read` and `search` MUST name an entity the file declares that is not an extension of another model's; `report` MUST name a report the file declares. Each entry of `by`, `text` and `fields` MUST name, once, a field or a to-one relation of the entity; a `text` entry MUST be a `string` or `text` field; a subset relation MUST NOT be listed in `by`. Each of these violations, and a tool declaring `action`, MUST be rejected at parse time.
+
+A `read` MUST answer one record found by its key, and a `search` a bounded page of records: those holding exactly the value given for each `by` argument and, when a `query` is given, containing it in at least one `text` member regardless of letter case. Both MUST answer the members `fields` lists, or every field and to-one relation not declared `tools: false` when it is absent, and no other member. A `report` tool MUST answer a bounded page of the report's rows.
+
+A member declared `tools: false` MUST NOT appear in the result of any tool nor in any description of a result given to an assistant; it MUST NOT be listed in `by`, `text` or `fields`; a report that reads it MUST NOT be offered as a tool; and a primary key MUST NOT be declared so. `tools: false` MUST NOT change what the application's own pages and API answer.
+
+A `read`, a `search` and a `report` tool MUST be offered only to a caller who may read its entity or report: any other caller MUST NOT be shown the tool and MUST be refused when calling it by name. A member withheld from a caller by `visibleTo` MUST be withheld from that caller in a tool's result as well. A generator MUST NOT offer as a tool an operation that changes data.
+:::
+
 ## See also
 
 - [Entities & fields](/spec/entities) — `sensitive` as a field attribute, and the entity a scope attaches to.
