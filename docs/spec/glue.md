@@ -676,6 +676,12 @@ The parent may be owned by **another model**. When the roll-up's `via` relation 
 
 `capacity` and `balance` work on a cross-model parent, overdraw check included: the capacity is read off the parent, the balance is written alongside the sum, and the check that refuses a child row overdrawing the parent belongs to the child, which is local on this direction. That is what lets both sides of an n:m allocation be guarded from the module that owns the link rows - an invoice cannot be paid past its payable, and the payment it is paid from cannot be applied past its amount. A `balance` declared without a `capacity` is refused (the balance is `capacity - sum`). Only `status` stays local-only: it moves the parent through the owner's own status values.
 
+A child amount that fits its own column can still take its parent's total past the bound of the parent's column. The child is refused before anything is stored, whichever way the total is kept, and the refusal names the field the way the reader sees it.
+
+::: info Normative
+A child write whose parent total would exceed the bound of the parent's column MUST be refused with a validation outcome (400 where the surface is HTTP) naming the field by its label in the language of the refused request, the value it would become and the largest value the column holds - not by the entity's or the field's identifier - and MUST store nothing: a document item and its master's recalculated totals are one unit of work, and a `sum` roll-up onto a local parent is pre-checked on the child's write, `where` applied and the incoming row counted. A cross-model parent is not pre-checked.
+:::
+
 ### Which children count — `where:`
 
 `where:` is a list of `{ field, op, value }` terms over the child's own properties, `eq` or `ne`, their AND; only the children that satisfy it are reduced. A term whose `value` is `null` tests whether the property has a value at all - the one test that selects the children where it has none, since every other comparison leaves an empty property out. A posted-entry count that must leave out a reversal and the entry it reversed reads:
