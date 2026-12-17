@@ -125,6 +125,48 @@ reports:
     filter: "journalEntry.status == 2"
 ```
 
+### An opening-balance register
+
+A `union:` under `kind: balance` or `kind: statement` reads the posted lines and the register as one
+ledger. Each member maps `date:` (required on every member), `debit:` and `credit:` - each a numeric
+field, or numeric fields joined by `+` and `-` - instead of `amount:`, and passes the report's
+dimensions through as `columns:` entries. The report's own `date`, `debit` and `credit` are the
+union's columns and are left out. A member's `date:` may be `startOfYear(<field>)`, where the field
+is an integer: the row is dated the first day of that year. The opening columns then hold the
+register's rows dated before the window's From date, and opening + period = closing holds for every
+row. `correspondence:` and `cashAccounts:` are not combinable with a union.
+
+An account card (`kind: ledger`) may read the same union. `account:` names a to-one column every member
+passes through, and every member needs a primary key. The register member marked `opening: true` (see
+*An opening register member*; the key is accepted under `kind: ledger` too) is the opening register: its rows are in the opening row of a window that starts on or
+after their date. The card is ordered by date, then the register's rows, then the other members in the order
+they are declared, then each member's document and primary key, and its running balance is continuous across
+the members, so the card opens with the same figure as the trial balance.
+
+```yaml
+reports:
+  - name: AccountCard
+    kind: ledger
+    union:
+      - { source: JournalEntryItem, date: journalEntry.entryDate, debit: debit, credit: credit,
+          columns: { account: account } }
+      - { source: OpeningBalance, date: "startOfYear(year)", opening: true, debit: debit, credit: credit,
+          columns: { account: account } }
+    account: account
+```
+
+```yaml
+reports:
+  - name: TrialBalance
+    kind: balance
+    union:
+      - { source: JournalEntryItem, date: journalEntry.entryDate, debit: debit, credit: credit,
+          columns: { account: account } }
+      - { source: OpeningBalance, date: "startOfYear(year)", debit: debit, credit: credit,
+          columns: { account: account } }
+    dimensions: [account.code]
+```
+
 ### statement reports
 
 `kind: statement` reads the same signed ledger as a balance report, but its rows are the **fixed lines of a statutory form** — a balance sheet, an income statement — where every line is a formula over the chart of accounts and some lines are subtotals of others. It yields three columns, code, label and amount, over the same runtime From/To window:
