@@ -1002,6 +1002,12 @@ Every other check refuses the write. Some rules are not refusals: a second custo
 
 A warning is enforced where the record is written, not only in a form: an unconfirmed write is answered with the list of warnings (each a stable code and its message) and nothing is written; the same write repeated with the codes it confirms goes through. A confirmation covers only the codes it names. A process step or a scheduled job writes on nobody's behalf and is never stopped by a warning.
 
+A check's message is translated, and its warning confirmed, under a name that stays with the check when the entity's other checks are added, removed or reordered: its `id:` if it has one, else what it is about - its kind and the field, relations or entity it names. Only a check that names nothing (a condition alone, an item count), or that is about the same thing as another check of the entity, is named by its position; give such a check an `id:` once its message is translated or its warning confirmed by code.
+
+::: info Normative
+A check's message MUST be translatable under a name that stays with the check when the entity's other checks are added, removed or reordered: its `id:` where it declares one, else a name derived from what it is about wherever that singles it out among the entity's checks. Only a check that names nothing, or that is about the same thing as another check of the entity, MAY be named by its position. A warning's code MUST be derived from that name.
+:::
+
 ### duplicate with a status gate — refused at the move into a status
 
 A `duplicate` with a `status:` gate is not a warning: it refuses the move into that status while another record with the same values holds one of the statuses `among` lists. Two draft bills from one supplier with the same supplier invoice number may coexist (a recurring schedule drafts with a placeholder, a clerk re-keys a bill), but the second may not be approved while the first is approved, partially paid or paid — the same paper booked twice. A `unique:` key is wrong here, because it refuses the drafts and keeps refusing after a bill is cancelled.
