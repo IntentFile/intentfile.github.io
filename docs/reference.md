@@ -62,6 +62,7 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [`share.expiry`](/spec/entities#share-an-issued-document-through-a-link) | the life of a share link read from the record it is created on - the first `{ when, days }` entry the record meets, `expiresAfterDays` otherwise |
 | [`share`](/spec/entities#share-an-issued-document-through-a-link) | hands a record's issued copy to a reader without an account through a random, revocable, optionally expiring link; opt-in per entity |
 | [a print placeholder's alternative paths](/spec/presentation#printable-documents) | several paths in one placeholder - the first non-blank one is rendered |
+| [a to-one relation's label in a print](/spec/presentation#what-a-relation-is-printed-by) | the relation is printed by the text the screens show it by - `label:`, `name`, `DocumentTitle`, first string field, with `show:` before the last two where the target has no name; none resolves (or only a restricted string does): left out and reported |
 | [`forms`](/spec/processes#forms) | task data-entry pages |
 | [`forms[].items`](/spec/processes#items-the-lines-of-the-record) | a task form's read-only table of the lines of its record - a composition child of `forEntity` and the child's own fields |
 | [`actions`](/spec/processes#actions-custom-buttons) | developer-defined buttons opening custom pages |
