@@ -50,6 +50,7 @@ fields:
 | `visibleTo` | an allow-list of roles that may read the field, enforced where the data leaves the server (see [Role-scoped field visibility](#role-scoped-field-visibility-visibleto)) |
 | `precision` / `scale` | override the decimal default (16, 2) |
 | `roundTo` | round a money amount to its currency's minor units: a to-one path ending in an integer field (see [roundTo](#roundto-an-amount-in-its-currency-s-minor-units)) |
+| `follows` | on a `date` field, follow another date plus a number of days until the user sets it: `addDays(<date field>, <days>)` (see [follows](#follows-a-date-that-follows-another-date)) |
 | `readOnly` | rendered read-only in the UI (e.g. a calculated total) |
 | `major: false` | keep the column off the compact list table (still on the detail page) |
 | `size` | form control width on a 12-column grid |
@@ -467,6 +468,32 @@ The yen line stores 1000. A value the caller sends, a calculated value and a doc
 
 ::: info Normative
 `roundTo:` is valid on a `decimal` field that is not the primary key. It is a path of to-one relations from the record ending in an integer field; a relation to another model may only be the last relation. The value is rounded half up to that many decimals, never to more than the field's `scale`, and to the `scale` when the path reaches no value (no currency chosen). A value with more decimals is rounded, not refused. Give a money column a `scale` at least the largest number of decimals any currency it holds has.
+:::
+
+### follows - a date that follows another date
+
+A term is a default a person may overrule: an invoice is due the customer's days after its date, unless this invoice was agreed otherwise. A calculated field cannot say that - a create-time one fills the date once and never follows a later change, an update-time one follows and makes the field read-only - and `dependsOn` copies a value, it does not add days to a date. `follows:` on a `date` field states the default as one function:
+
+```yaml
+- name: Customer
+  fields:
+    - { name: dueDays, type: integer }
+- name: Invoice
+  fields:
+    - { name: date, type: date }
+    - { name: due,  type: date, follows: "addDays(date, Customer.dueDays)" }
+  relations:
+    - { name: Customer, kind: manyToOne, to: Customer }
+```
+
+The first operand is a date field of the same entity. The second is the days: an integer field of the entity (`addDays(sentOn, graceDays)`), or an integer field of the record one of its to-one relations points at. Names are written as declared.
+
+- **In the form**, the due date appears as soon as the date and the customer are known and moves when either changes, before the save. Once the user enters a due date of their own it stays; emptying the field makes it follow again. A stored record whose due date equals the computed one still follows, any other date is the user's.
+- **On a write**, the field is filled only when it arrives empty: a create that leaves it out stores the computed date, and a date that is sent is stored as sent. An update that leaves the field out keeps the stored date, and computes one only for a record that holds none.
+- **A missing input** - no date, no customer, a customer without days - leaves the field as it is.
+
+::: info Normative
+`follows:` is valid on a `date` field, as `addDays(<date field>, <days>)`: the first operand another `date` field of the same entity, the second an integer field of the entity or `<to-one relation>.<integer field>`. Any other expression, an operand of another type, and `follows:` on the primary key, on a generated field, or beside `readOnly`, `aggregate`, a calculated expression or action, `dependsOn`, `defaultValue`, `stampOn` or `fixedAfterCreate` are authoring errors. A write MUST store the date plus the days when the field arrives empty and both inputs have a value, MUST NOT replace a date the caller sent, and on an update that leaves the field out MUST keep the stored date. The write's checks read the completed record. A generated form that edits the field MUST recompute it when an input changes while it is empty or holds the date the form last computed, and MUST NOT change it once it holds another date.
 :::
 
 ## Document numbering
