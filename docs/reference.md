@@ -121,6 +121,9 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [`tools`](/spec/surfaces#tools-what-an-application-offers-to-assistants) | the operations an application offers to an AI assistant acting for a person - a read of one record, a search, a report's rows or a hand-written endpoint - each with a description for the model that chooses it, offered only to who may read its source |
 | [`tools: false`](/spec/surfaces#tools-what-an-application-offers-to-assistants) | on a field or a to-one relation - it never leaves the application through a tool |
 | [`tools[].aggregate`](/spec/surfaces#aggregate-grouped-numbers) | a tool that answers an entity's records counted, summed and averaged, grouped by the dimensions the call chooses - by period, by a related record or by a value - never answering a group of fewer records than a minimum |
+| [`tools[].create`](/spec/surfaces#create-update-action-tools-that-propose) | a tool that proposes one new record of an entity with values for the listed fields - stored for the assistant's person, who confirms it in the application before anything is written |
+| [`tools[].update`](/spec/surfaces#create-update-action-tools-that-propose) | a tool that proposes new values for the listed fields of one record - confirmed by the person in the application, written as a change made by hand |
+| [`tools[].action`](/spec/surfaces#create-update-action-tools-that-propose) | a tool that proposes a transition of one record with its prompt values - the person's confirmation runs it, with its guards and their permission at that moment |
 
 ## Snippets
 

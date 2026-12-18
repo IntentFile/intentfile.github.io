@@ -110,16 +110,19 @@ tools:
 | `aggregate` | an entity of the file: the tool answers its records counted, summed and averaged, grouped by what the call chooses |
 | `report` | a report of the file: the tool answers its rows, the report's parameters as arguments |
 | `endpoint` | hand-written code of the application that answers the tool |
+| `create` | an entity of the file: the tool proposes one new record of it, with values for its `fields` |
+| `update` | an entity of the file: the tool proposes new values for some of its `fields` on one record, named by its key |
+| `action` | a transition of the file: the tool proposes that transition of one record, named by its key, with values for its `prompt` fields |
 | `by` | on a `search` - the fields and to-one relations a caller may narrow the records by, each an optional exact-match argument |
 | `text` | on a `search` - the `string` / `text` fields a caller's `query` argument is looked for in, whatever its letter case |
-| `fields` | on a `read` or a `search` - the fields and to-one relations a record is answered with; absent, every one not kept out of tools |
+| `fields` | on a `read` or a `search` - the fields and to-one relations a record is answered with; absent, every one not kept out of tools. On a `create` and an `update` - required: the members the tool may carry a value for |
 | `dimensions` | on an `aggregate` - required: the entity's members a call may group by |
 | `measures` | on an `aggregate` - what is computed over a group besides the number of its records: `sum(<field>)`, `avg(<field>)` |
 | `date` | on an `aggregate` - the date or timestamp field a call's window of days narrows the records by |
 | `minGroup` | on an `aggregate` - the fewest records a group is answered with; a generator-defined minimum when absent |
 | `scope` | on an `aggregate` over an entity with a lifecycle - the stage whose records count: `live` when absent, as on a report |
 
-A tool is governed by the permission of what it reads: a person who may read the entity or the report is offered the tool, and nobody else is shown it or answered by it. A [`visibleTo`](/spec/entities#role-scoped-field-visibility-visibleto) rule holds inside a tool as it does on a page.
+A tool is governed by the permission of what it does: a person who may read the entity or the report is offered a tool that reads it, a person who may make a change by hand a tool that proposes it, and nobody else is shown the tool or answered by it. A [`visibleTo`](/spec/entities#role-scoped-field-visibility-visibleto) rule holds inside a tool as it does on a page.
 
 A field or a to-one relation that must never leave the application through an assistant - a tax number, a birth date, a salary - is declared **`tools: false`**. It is then in no tool's result, whatever the tool lists, and the application's own pages and API are unchanged by it.
 
@@ -158,18 +161,55 @@ A group of fewer records than the minimum - `minGroup`, or the generator's own w
 An `aggregate` MUST be offered only to a caller who may read its entity. A call that groups by, bounds by, or asks for a measure over a member withheld from the caller by `visibleTo` MUST be refused; a measure the call did not ask for and the caller may not see MUST be left out of the answer. On an entity with a lifecycle status the records counted MUST be those of the `live` stage when `scope` is absent, those of the named stage otherwise, and every record for `all`; a call that groups by the lifecycle status MUST count the records of every status.
 :::
 
-A tool answered by an `endpoint` is offered as its hand-written code declares it. A generator creates that code when it is missing, with the tool's `name` and `description`, and never rewrites it afterwards: when the code declares another description than the file, or no tool of that name, the generation reports it and leaves the code as it is.
+### create, update, action — tools that propose
 
-A tool only reads. An operation that changes data is not offered by this construct.
+A tool never changes data. A **`create`**, an **`update`** and an **`action`** tool *propose* a change: the call is stored as a proposal for the person the assistant works for, and that person reviews it in the application and confirms or dismisses it there.
+
+```yaml
+tools:
+  - name: open_ticket
+    description: Proposes a new ticket with its subject, a note and a priority.
+    create: Ticket
+    fields: [subject, note, priority]
+  - name: change_ticket
+    description: Proposes another note or priority for a ticket.
+    update: Ticket
+    fields: [note, priority]
+  - name: close_ticket
+    description: Proposes to close a ticket, with the reason.
+    action: CloseTicket
+```
+
+`fields` is required on a `create` and an `update` and lists every member the tool may carry a value for - members a person could enter on the record's form, never the key, the status or a value the application computes. An `update` changes the listed fields a call carries and leaves the others as they are. An `action` names a transition, and its `prompt` fields are what the call carries.
+
+Only the person's confirmation writes, and it writes as the same change made by hand: with the entity's validations, events and history, a transition's guards, and the permission the person holds at that moment. A proposal they may no longer make is refused then, and one that is not confirmed in time is removed.
+
+A text an assistant reads may carry instructions that are not its person's. That is why a call commits nothing, and why the confirmation is the person's own action in the application and not an answer given to the assistant.
 
 ::: info Normative
-A conforming generator MUST offer to an assistant exactly the tools the file declares, each under its `name` and with its `description`, and MUST offer none for a file without `tools:`. A tool answered by an `endpoint` is the exception to the description: it is offered as its hand-written code declares it; a generator MUST NOT overwrite that code once it exists, and MUST report a tool whose `name` that code does not declare or whose `description` it declares differently. `name` MUST match `[a-z][a-z0-9]*(_[a-z][a-z0-9]*)*`, be at most 64 characters and be unique among the file's tools; `description` MUST be present. A tool MUST declare exactly one of `read`, `search`, `aggregate`, `report` and `endpoint`; `by` and `text` MUST appear only on a `search`, and `fields` only on a `read` or a `search`. `read` and `search` MUST name an entity the file declares that is not an extension of another model's; `report` MUST name a report the file declares. Each entry of `by`, `text` and `fields` MUST name, once, a field or a to-one relation of the entity; a `text` entry MUST be a `string` or `text` field; a subset relation MUST NOT be listed in `by`. Each of these violations, and a tool declaring `action`, MUST be rejected at parse time.
+`create` and `update` MUST name an entity the file declares that is not an extension of another model's and whose records are not written by the application itself; `update` MUST NOT name an entity whose records are immutable. A `create` and an `update` MUST declare `fields`, not empty; each entry MUST name, once, a field or a to-one relation of the entity that is not the primary key, not computed, numbered, stamped or otherwise written by the application, not read-only, not the lifecycle status and not declared `tools: false`, and on an `update` not fixed once the record is created. `action` MUST name a transition the file declares; an action that is not a transition and a create-from MUST NOT be offered. Each of these violations MUST be rejected at parse time.
+
+A call of a `create`, an `update` or an `action` tool MUST NOT change any record. It MUST be stored as a proposal belonging to the person the caller acts for, and MUST be answered with the statement that a proposal waits and that nothing was changed. A call MUST be refused, and nothing stored, when that person may not make the change by hand at that moment, and when it carries a value for a member the tool does not list; a generator MUST NOT drop such a value and store the rest. The description an assistant is given of such a tool MUST state that it proposes and does not change.
+
+A proposal MUST be shown only to its person, and MUST be confirmed or dismissed only by its person, by an action in the application that the caller of the tool cannot make. A generator MUST NOT offer a tool that reads, changes, confirms or withdraws a proposal, and MUST NOT accept, as a confirmation, anything sent with the credentials an assistant was given to call tools. A proposal MUST be confirmed with exactly the values it was stored with, and MUST NOT be confirmed twice.
+
+A confirmed proposal MUST be written as the same change made by the person by hand: every validation, check, guard, event and history record of that change MUST apply, and the permission MUST be the person's at the confirmation, not at the call. A confirmation the application refuses MUST change nothing and MUST answer the application's own refusal. Where the application records who changed a record, a confirmed proposal MUST be recorded under its person and MUST be distinguishable from a change they entered themselves.
+
+A `create` MUST propose one new record, an `update` values for one record found by its key, an `action` one transition of one record found by its key; an `update` MUST leave unchanged every listed member the call does not carry. A proposal that is not confirmed within a period the generator fixes MUST stop waiting and MUST NOT be confirmable afterwards. The number of proposals waiting for one person, and the size of one, MUST be bounded.
+
+A `create` and an `update` tool MUST be offered only to a caller who may write the entity, an `action` tool only to one who may run the transition: any other caller MUST NOT be shown the tool and MUST be refused when calling it by name.
+:::
+
+A tool answered by an `endpoint` is offered as its hand-written code declares it. A generator creates that code when it is missing, with the tool's `name` and `description`, and never rewrites it afterwards: when the code declares another description than the file, or no tool of that name, the generation reports it and leaves the code as it is.
+
+::: info Normative
+A conforming generator MUST offer to an assistant exactly the tools the file declares, each under its `name` and with its `description`, and MUST offer none for a file without `tools:`. A tool answered by an `endpoint` is the exception to the description: it is offered as its hand-written code declares it; a generator MUST NOT overwrite that code once it exists, and MUST report a tool whose `name` that code does not declare or whose `description` it declares differently. `name` MUST match `[a-z][a-z0-9]*(_[a-z][a-z0-9]*)*`, be at most 64 characters and be unique among the file's tools; `description` MUST be present. A tool MUST declare exactly one of `read`, `search`, `aggregate`, `report`, `endpoint`, `create`, `update` and `action`; `by` and `text` MUST appear only on a `search`, and `fields` only on a `read`, a `search`, a `create` or an `update`. `read` and `search` MUST name an entity the file declares that is not an extension of another model's; `report` MUST name a report the file declares. Each entry of `by`, `text` and `fields` MUST name, once, a field or a to-one relation of the entity; a `text` entry MUST be a `string` or `text` field; a subset relation MUST NOT be listed in `by`. Each of these violations MUST be rejected at parse time.
 
 A `read` MUST answer one record found by its key, and a `search` a bounded page of records: those holding exactly the value given for each `by` argument and, when a `query` is given, containing it in at least one `text` member regardless of letter case. Both MUST answer the members `fields` lists, or every field and to-one relation not declared `tools: false` when it is absent, and no other member. A `report` tool MUST answer a bounded page of the report's rows.
 
 A member declared `tools: false` MUST NOT appear in the result of any tool nor in any description of a result given to an assistant; it MUST NOT be listed in `by`, `text` or `fields`; a report that reads it MUST NOT be offered as a tool; and a primary key MUST NOT be declared so. `tools: false` MUST NOT change what the application's own pages and API answer.
 
-A `read`, a `search` and a `report` tool MUST be offered only to a caller who may read its entity or report: any other caller MUST NOT be shown the tool and MUST be refused when calling it by name. A member withheld from a caller by `visibleTo` MUST be withheld from that caller in a tool's result as well. A generator MUST NOT offer as a tool an operation that changes data.
+A `read`, a `search` and a `report` tool MUST be offered only to a caller who may read its entity or report: any other caller MUST NOT be shown the tool and MUST be refused when calling it by name. A member withheld from a caller by `visibleTo` MUST be withheld from that caller in a tool's result as well. A generator MUST NOT offer a tool whose call changes data.
 :::
 
 ## See also
