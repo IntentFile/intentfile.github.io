@@ -107,11 +107,17 @@ tools:
 | `description` | required - what the tool answers and when to use it, written for the model that chooses it |
 | `read` | an entity of the file: the tool answers one of its records, found by its key |
 | `search` | an entity of the file: the tool answers a page of its records |
+| `aggregate` | an entity of the file: the tool answers its records counted, summed and averaged, grouped by what the call chooses |
 | `report` | a report of the file: the tool answers its rows, the report's parameters as arguments |
 | `endpoint` | hand-written code of the application that answers the tool |
 | `by` | on a `search` - the fields and to-one relations a caller may narrow the records by, each an optional exact-match argument |
 | `text` | on a `search` - the `string` / `text` fields a caller's `query` argument is looked for in, whatever its letter case |
 | `fields` | on a `read` or a `search` - the fields and to-one relations a record is answered with; absent, every one not kept out of tools |
+| `dimensions` | on an `aggregate` - required: the entity's members a call may group by |
+| `measures` | on an `aggregate` - what is computed over a group besides the number of its records: `sum(<field>)`, `avg(<field>)` |
+| `date` | on an `aggregate` - the date or timestamp field a call's window of days narrows the records by |
+| `minGroup` | on an `aggregate` - the fewest records a group is answered with; a generator-defined minimum when absent |
+| `scope` | on an `aggregate` over an entity with a lifecycle - the stage whose records count: `live` when absent, as on a report |
 
 A tool is governed by the permission of what it reads: a person who may read the entity or the report is offered the tool, and nobody else is shown it or answered by it. A [`visibleTo`](/spec/entities#role-scoped-field-visibility-visibleto) rule holds inside a tool as it does on a page.
 
@@ -122,12 +128,42 @@ fields:
   - { name: taxNumber, type: string, tools: false }
 ```
 
+### aggregate — grouped numbers
+
+A question about many records at once - "revenue by month", "orders by customer" - is answered by an **`aggregate`**: the application counts the records of an entity, sums and averages the declared measures, and groups them by what the call chooses among the declared dimensions.
+
+```yaml
+tools:
+  - name: sales_analysis
+    description: Counts invoices and sums their totals by month, customer or city.
+    aggregate: Invoice
+    dimensions: [issuedOn, customer, city]
+    measures: ["sum(total)", "avg(total)"]
+    date: issuedOn
+```
+
+A call names one dimension, two, or none - one group of every record. A date or timestamp dimension groups by a day, a week, a month, a quarter or a year, as the call asks; a to-one relation by the record it points at, named by its label; any other dimension by its value. With `date`, a call may narrow the records to a window of days.
+
+A group of fewer records than the minimum is **not answered**, so that a number is never one person's value: the answer says groups were left out, and carries no total or remainder that includes them. `minGroup` sets the minimum for one tool.
+
+On an entity with a lifecycle only the records of the `live` stage count, unless `scope` names another stage or `all` - or the call groups by the status itself.
+
+::: info Normative
+An `aggregate` MUST name an entity the file declares that is not an extension of another model's. `dimensions` MUST be present and not empty; each entry MUST name, once, a member of that entity which is a `date` or `timestamp` field, a to-one relation to an entity of the same file, or a `string`, `integer`, `long`, `boolean`, `uuid`, `month` or `week` field that is not the primary key. Each entry of `measures` MUST be `sum(<field>)` or `avg(<field>)` over a numeric field of the entity that is not its primary key, and MUST appear once. `date` MUST name a `date` or `timestamp` field of the entity. `minGroup` MUST be a whole number of at least 1. `scope` MUST be one of `draft`, `live`, `cancelled`, `void` and `all`, and MUST obey the rules of a report's `scope`. A member declared `tools: false`, and a to-one relation whose target is labelled by such a member, MUST NOT be a dimension, a measure's field or the `date`. `dimensions`, `measures`, `date`, `minGroup` and `scope` MUST appear only on an `aggregate`, and `by`, `text` and `fields` MUST NOT appear on one. Each of these violations MUST be rejected at parse time.
+
+An `aggregate` MUST answer, for each group, the number of its records and the measures, computed over every record that counts and not over a bounded page of records. A call MUST be able to group by one or by two of the declared dimensions, and by none, which is a single group; it MUST NOT be able to group by anything the tool does not declare. A date or timestamp dimension MUST group by a day, a week, a month, a quarter or a year as the call asks, and by a month when it does not ask; a week MUST be the ISO 8601 week. A to-one dimension MUST group by the record pointed at, so that two records with the same label are two groups, and MUST name a group by that record's label. With `date`, a call MUST be able to bound the records by a first and a last day, both included; a record MUST be in the window exactly when the day it is grouped by is.
+
+A group of fewer records than the minimum - `minGroup`, or the generator's own when it is absent - MUST NOT be answered; the answer it is left out of MUST NOT carry a total or a remainder that includes it, and MUST state that groups were left out. A generator's own minimum MUST be greater than 1. The number of groups in one answer MUST be bounded, and the answer MUST state when there are more.
+
+An `aggregate` MUST be offered only to a caller who may read its entity. A call that groups by, bounds by, or asks for a measure over a member withheld from the caller by `visibleTo` MUST be refused; a measure the call did not ask for and the caller may not see MUST be left out of the answer. On an entity with a lifecycle status the records counted MUST be those of the `live` stage when `scope` is absent, those of the named stage otherwise, and every record for `all`; a call that groups by the lifecycle status MUST count the records of every status.
+:::
+
 A tool answered by an `endpoint` is offered as its hand-written code declares it. A generator creates that code when it is missing, with the tool's `name` and `description`, and never rewrites it afterwards: when the code declares another description than the file, or no tool of that name, the generation reports it and leaves the code as it is.
 
 A tool only reads. An operation that changes data is not offered by this construct.
 
 ::: info Normative
-A conforming generator MUST offer to an assistant exactly the tools the file declares, each under its `name` and with its `description`, and MUST offer none for a file without `tools:`. A tool answered by an `endpoint` is the exception to the description: it is offered as its hand-written code declares it; a generator MUST NOT overwrite that code once it exists, and MUST report a tool whose `name` that code does not declare or whose `description` it declares differently. `name` MUST match `[a-z][a-z0-9]*(_[a-z][a-z0-9]*)*`, be at most 64 characters and be unique among the file's tools; `description` MUST be present. A tool MUST declare exactly one of `read`, `search`, `report` and `endpoint`; `by` and `text` MUST appear only on a `search`, and `fields` only on a `read` or a `search`. `read` and `search` MUST name an entity the file declares that is not an extension of another model's; `report` MUST name a report the file declares. Each entry of `by`, `text` and `fields` MUST name, once, a field or a to-one relation of the entity; a `text` entry MUST be a `string` or `text` field; a subset relation MUST NOT be listed in `by`. Each of these violations, and a tool declaring `action`, MUST be rejected at parse time.
+A conforming generator MUST offer to an assistant exactly the tools the file declares, each under its `name` and with its `description`, and MUST offer none for a file without `tools:`. A tool answered by an `endpoint` is the exception to the description: it is offered as its hand-written code declares it; a generator MUST NOT overwrite that code once it exists, and MUST report a tool whose `name` that code does not declare or whose `description` it declares differently. `name` MUST match `[a-z][a-z0-9]*(_[a-z][a-z0-9]*)*`, be at most 64 characters and be unique among the file's tools; `description` MUST be present. A tool MUST declare exactly one of `read`, `search`, `aggregate`, `report` and `endpoint`; `by` and `text` MUST appear only on a `search`, and `fields` only on a `read` or a `search`. `read` and `search` MUST name an entity the file declares that is not an extension of another model's; `report` MUST name a report the file declares. Each entry of `by`, `text` and `fields` MUST name, once, a field or a to-one relation of the entity; a `text` entry MUST be a `string` or `text` field; a subset relation MUST NOT be listed in `by`. Each of these violations, and a tool declaring `action`, MUST be rejected at parse time.
 
 A `read` MUST answer one record found by its key, and a `search` a bounded page of records: those holding exactly the value given for each `by` argument and, when a `query` is given, containing it in at least one `text` member regardless of letter case. Both MUST answer the members `fields` lists, or every field and to-one relation not declared `tools: false` when it is absent, and no other member. A `report` tool MUST answer a bounded page of the report's rows.
 
