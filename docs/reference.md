@@ -92,6 +92,7 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [`rollups.op: latest` / the carried columns](/spec/glue#the-newest-file-and-the-columns-a-child-carries) | the `of` value of the child with the newest `by`; `of` / `by` / `where` also read a file child's metadata and an audited child's audit columns |
 | [`settlements`](/spec/glue#settlements-payment-allocation) | auto-allocation of payments across open invoices |
 | [`expansions`](/spec/glue#expansions-child-rows-from-a-date-span) | generated child rows per day / week / month |
+| [`createItems`](/spec/entities#createitems-a-plain-create-copies-the-sources-lines) | on an entity: creating a record with the `via` relation set copies the lines of the document it names, as one unit with the record |
 | [`generates`](/spec/glue#generates-create-from) | one-click document-from-document cloning |
 | [`generates.when`](/spec/glue#who-may-run-it-when) | a condition over the source's own values the create-from must satisfy, refused with `whenMessage` |
 | [`generates.items.where`](/spec/glue#which-source-rows-become-lines-where-refuse) | which of the source document's rows become target lines - and what an unqualified one costs |
