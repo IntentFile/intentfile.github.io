@@ -248,6 +248,29 @@ forms:
 A `forms` entry declaring `items:` MUST be refused unless it declares `forEntity`, `items.entity` is a composition child of `forEntity` declared in the same model through a `manyToOne` composition relation, `items.fields` lists at least one field and every entry is a field the child declares itself, and the form is the form of a user task in processes that are all triggered on `forEntity`. A conforming generator MUST render the lines read-only, one column per listed field in order, each value presented as the same field is presented on the form. The rows MUST be the child's rows referencing the task's record, read when the form is opened, and MUST be read with the access of the person opening it, through the same gate that governs reading the child's rows elsewhere: a person who may not read them MUST NOT be shown them, and the form MUST NOT widen that gate. A form declaring no `items:` MUST generate exactly as before.
 :::
 
+### actions — when an action is offered, what it is called
+
+An entry of a form's `actions` is the action's name, or an object that says more about its button:
+
+```yaml
+forms:
+  - name: SendSalesInvoice
+    forEntity: SalesInvoice
+    fields: [number, Customer, SentMethod]
+    editable: [SentMethod]
+    actions:
+      - { name: send, label: Send by e-mail, when: "SentMethod == EMAIL", primary: true }
+      - { name: markAsSent, label: Mark as sent, help: "The invoice was handed over another way; no e-mail goes out." }
+```
+
+`name` is the action, as the bare form is. `label` is the button's caption and `help` one line shown with it; both are translatable texts of the form. `when` is a condition over the form's record, in the [`forbidWhen`](/spec/entities#checks-declarative-validations) grammar (a list is ANDed): while it does not hold, the action and its help line are not shown, and it is evaluated again whenever a value on the form changes, so an `editable` field decides the buttons as it is edited. `primary: true` names the form's primary action, and the form's other completing actions step back.
+
+The condition decides what the form **shows**. The task accepts every action its form declares, so the decisions after the task route each action for every value of the record, and a rule that must hold is a `checks` entry.
+
+::: info Normative
+A `forms[].actions` entry MUST be a name or an object declaring `name`; an object key other than `name`, `label`, `help`, `when` and `primary` MUST be refused. Each `when` term MUST be a `forbidWhen` term that resolves against `forEntity` - a field or a to-one relation, a presence test, or a one-hop `relation.field` that the form lists in `fields` - and a `when` on a form without `forEntity`, a `when` on `close`, and an action declared twice in one form MUST be refused. A conforming generator MUST show an action and its `help` only while its `when` holds against the values the form currently holds, re-evaluating when one changes, and MUST NOT take the condition for a rule: a task MUST accept every action its form declares. `label` and `help` MUST be translatable with the form's other texts. A form whose actions are all names MUST generate exactly as before.
+:::
+
 ## actions — custom buttons
 
 Developer-defined buttons that open a custom page — the escape hatch when a workflow or a generated screen is not enough:
