@@ -108,7 +108,7 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [`transitions`](/spec/glue#transitions-guarded-status-flips) | guarded on-demand status flips (void / cancel / reopen) |
 | [`transitions[].stamp`](/spec/glue#stamp-the-transition-issues-the-document-number) | the transition draws the entity's `stampOn: issue` number in the same write as its status, after its gated checks pass |
 | [`transitions.prompt`](/spec/glue#prompt-the-transition-asks-for-input) | ask for the record's own fields before the move and write the answers with the status; a required one left out refuses the move |
-| [`postings`](/spec/glue#postings-source-document-to-ledger) | declarative source-document to balanced-document posting - on a status transition, on create for a lifecycle-less source, or on a declared enrichment phase |
+| [`postings`](/spec/glue#postings-source-document-to-ledger) | declarative source-document to balanced-document posting - on a status transition, on create for a lifecycle-less source, or on a declared enrichment phase; a source that derives no item is not posted |
 | [`aggregates`](/spec/glue#aggregates-keyed-cross-entity-totals) | keyed cross-entity totals materialised into their own entity |
 | [`posts`](/spec/glue#posts-derived-rows-on-an-event) | derived ledger rows emitted idempotently on an event |
 | [`personal` / `partner`](/spec/surfaces#personal-and-partner-surfaces) | per-user and per-partner row-scoped surfaces |
