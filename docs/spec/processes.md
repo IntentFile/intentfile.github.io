@@ -198,6 +198,21 @@ Every segment of `path` is a **to-one relation** — the first of the trigger en
 
 `fallback` is **required** and names the candidate group. The walk is resolved when the task is reached, not when the process starts — so a relation an earlier step of the same process set is visible — and when it resolves to nobody (a null hop, a missing record, a blank identity) the task is created **unassigned** and the fallback group can still claim it. That is what makes the unresolvable case total: a resolver path can never mint a task nobody can see.
 
+### Separation of duties - nobody approves their own work
+
+A user task whose form offers the `approve` action cannot be claimed or completed by the user who completed another user task of the same process instance - the user who submitted what it approves. `separateFrom:` names the steps it is separated from instead (`separateFrom: submit`, or a list), `separateFrom: []` turns the separation off, and `separateFrom: personal` keeps the record's owner - the trigger entity's `personal:` relation - off the task, for a record that is submitted by being created.
+
+```yaml
+- { name: approve, kind: userTask,
+    args: { assignee: approver, form: ApproveLeave, separateFrom: personal } }
+```
+
+The refused user holds the task's role; the rule refuses this one instance to them. So the refusal is a refused move, not a missing permission, and it says what the user attempted: "You cannot take this task: it is about your own leave request." when they claim it, "You cannot reject your own leave request." when they complete it with `reject` - in their language, the document and the action named by their labels.
+
+::: info Normative
+The refusal MUST be a conflict (409 where the surface is HTTP), not an authorization failure. Its message MUST name what the user attempted - taking the task, or completing it with the action they chose, named by that action's label - and the document the task is about, by its label, and MUST be resolved in the language of the refused request, the labels included. A completion naming no action the task offers MAY be refused in general terms.
+:::
+
 ### onClaim / onUnclaim - hold the record while its task is claimed
 
 A process started when a document is created reaches its first user task while the document is still in the status it was created in, so a `forbidWhen: "SalesOrder.Status != DRAFT"` on its lines freezes nothing while the approver decides. `onClaim` and `onUnclaim` move the trigger record while the task is claimed:
