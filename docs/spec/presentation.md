@@ -96,6 +96,12 @@ A row holding no value in the target column is still in the report while the inp
 
 The target is a **field**: a relation itself is not one (name a field of it), and boolean and long-text fields are not parameterizable. A balance report declares its own `fromDate`/`toDate` window and may add further parameters, but not redeclare those two; a ledger report additionally declares its `account`.
 
+The relation of a `relation.field` target may be **cross-model**. The field is then declared by the owner model and keeps the type it has there: a parameter over another model's date is a date input compared as a date, with a relative `initial` resolved at each read. The same is true of a dimension or a measure that names such a field.
+
+::: info Normative
+A report field named through a cross-model relation MUST take the type its owner model declares for it; an implementation MUST NOT substitute another type when it cannot determine it. A path that names a field the owner model does not declare MUST be rejected when the model is generated, as MUST a parameter whose target type cannot be determined from the owner model. Every rule of this section that depends on the target's type MUST hold for a cross-model target as for a target of the report's own model. A conforming generator MAY make these rejections when the model is generated rather than when it is parsed.
+:::
+
 ### Chart
 
 `chart:` renders the report page as a chart instead of a table (the page keeps a table / chart toggle, so filters, export and print still work). A chart wants exactly one dimension and one or more measures — the dimension labels the axis and each measure becomes a series:
