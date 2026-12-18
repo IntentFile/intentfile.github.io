@@ -769,6 +769,16 @@ A conforming generator MUST run the document-side allocation when the settled do
 
 Allocation is eventually consistent, not transactionally exact, under concurrency — like every other recompute-on-event construct here.
 
+### When a document moves to another payer
+
+A document can be corrected after it was settled, for example an invoice re-filed under another customer. The money of the payer it no longer belongs to is given back, and the money of the payer it now belongs to settles it. An allocation from a payment that still matches the document is kept, and an edit that moves no `match` relation changes nothing, so an allocation a person removed by hand is not put back by an unrelated edit.
+
+::: info Normative
+A conforming generator MUST run the following when a change of the settled document changes the value of one of its `match` relations. It MUST release every allocation the document holds through the `junction` from a payment that no longer matches the document on every `match` relation, from the most recently created allocation first, as ordinary junction writes, so that the document's `paid` roll-up follows the release. It MUST then run the document-side allocation by the same rules as when the document became payable: payments in `order`, matched on `match` against the document as it now stands, each contributing its unallocated balance, up to the document's open amount, while the document is in one of `payableStatuses`. An allocation from a payment that still matches MUST be kept. A change that moves no `match` relation MUST NOT trigger it. A repeated run MUST leave the allocation unchanged.
+:::
+
+The status is read when the run happens: a document whose `paid` roll-up holds it in a paid status outside `payableStatuses` is released, but not settled again in the same run; the next run that reaches it, such as the new payer's next payment, settles it. The released money stays on account and is not spread onto the former payer's other open documents. A change that lowers the `total` below the amounts already allocated is not covered.
+
 ## expansions — child rows from a date span
 
 Generate one child row per day / week / month of a span on the parent:

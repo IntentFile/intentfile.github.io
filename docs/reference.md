@@ -91,6 +91,7 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [`rollups[].where`](/spec/glue#which-children-count-where) | which child rows a roll-up reduces - `{ field, op, value }` terms, `eq` / `ne`, their AND; `value: null` tests for an empty property |
 | [`rollups.op: latest` / the carried columns](/spec/glue#the-newest-file-and-the-columns-a-child-carries) | the `of` value of the child with the newest `by`; `of` / `by` / `where` also read a file child's metadata and an audited child's audit columns |
 | [`settlements`](/spec/glue#settlements-payment-allocation) | auto-allocation of payments across open invoices |
+| [`settlements` — a document moved to another payer](/spec/glue#when-a-document-moves-to-another-payer) | a document whose `match` relation changes gives back the allocations of payments that no longer match and is settled from its new payer's money on account |
 | [`expansions`](/spec/glue#expansions-child-rows-from-a-date-span) | generated child rows per day / week / month |
 | [`generates`](/spec/glue#generates-create-from) | one-click document-from-document cloning |
 | [`generates.when`](/spec/glue#who-may-run-it-when) | a condition over the source's own values the create-from must satisfy, refused with `whenMessage` |
