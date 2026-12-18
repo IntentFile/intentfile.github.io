@@ -901,6 +901,8 @@ A check's `message:` is not the only sentence a generated application refuses a 
 
 ::: info Normative
 A refusal names an entity, an action and a property by its catalog label, and a status by the label of its row in the reader's language - translated when the status entity is `multilingual`. A refusal about one property carries that property as its field. A transition's and a create-from's refusal carry the same message, key, parameters and field as every other refusal. An authored roll-up `message:` is a catalog entry whose `{capacity}`, `{sum}`, `{requested}` and `{remaining}` are placeholders filled after translation.
+
+An `agree` check that refuses a change of the agreed property on a related record does so with its own catalog entry, in the reader's language, carrying that property as its field - whether the related record belongs to this model or to another one. A transition refused by its `when:` guard names the transition and the record, and never shows the guard's expression; an implementation may log it. A booking whose start another row already holds is refused as a conflict carrying the start field.
 :::
 
 A sentence shared by every model is resolved from the application's catalog in the reader's language, then from the translation the runtime ships, then from its default text - so an application with no catalog of the reader's language still refuses in that language when the runtime ships it.
