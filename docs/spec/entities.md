@@ -33,7 +33,7 @@ fields:
 | `name` | field name, camelCase (PascalCased in the generated model) |
 | `type` | logical type (see below) |
 | `primaryKey` | marks the PK; must be an integer type |
-| `generated` | auto-increment (integer PKs only) |
+| `generated` | auto-increment (integer PKs only); `{ from: N }` sets the first generated value, the floor a seed import never moves the counter below (see [generated: { from }](#generated-from-where-generated-keys-start)) |
 | `required` | NOT NULL; the generated required-value validation keys on this. A field that also carries a default (`defaultValue`, or `init` on a relation) is NOT demanded from the caller - the default satisfies it |
 | `length` | column length for string types |
 | `pattern` | an input-format regular expression the value must match (string / text fields only) |
@@ -156,6 +156,30 @@ Copying everything else is wrong for the fields a business rule says must be fre
 The clone is built in this order: the built-in drops (primary key, audit columns, the `function: EntityStatus` relation, the `number:` field, every `readOnly` and `aggregate` property), then the `reset:` names, then the `defaults:` assignments, then every remaining property copied from the source. `now` resolves against the acting user's local calendar, never UTC - east of Greenwich a UTC-derived date is yesterday for the last hours of every day. `duplicable: true` alone behaves as it always did.
 
 Invalid, and reported when the model is read: a `reset` or `defaults` name that is not a field or a to-one relation of the entity; a name that is one of the built-in drops, which the *Duplicate* decided long before reading this block; the same name in both keys; `now` on a property that is not a `date`, `month` or `week`; a `reset` of a required value the create cannot fill on its own - a field with neither a `defaultValue` nor a create-time rule, or a to-one relation that declares no `init:` - which would make every copy fail; and a `duplicable` value that is neither `true`, `false` nor a mapping.
+
+## generated: { from } — where generated keys start
+
+A primary key whose seed rows take their keys from an outside code range - a municipality keyed by
+`ISO-numeric x 10^9 + national code` - declares where the keys the application generates start, so
+a record a user creates never takes a key the seed may still need.
+
+```yaml
+fields:
+  - { name: id, type: long, primaryKey: true, generated: { from: 1000000000000 } }
+```
+
+The first record created gets the floor. Importing a seed whose keys lie below it, once or again with
+more rows, leaves the next generated key at or above the floor; the seed's own rows keep their keys.
+
+::: info Normative
+`generated` MUST be `true` or a mapping whose only key is `from`. `from` MUST be a positive whole
+number, MUST be declared only on the primary key, and MUST NOT exceed 2147483647 on an `integer` /
+`int` key. The first key a conforming generator's application generates for the entity MUST be
+`from`, and no generated key may be below it. Writing rows with explicit keys - a seed import -
+MUST leave the next generated key at the larger of `from` and one above the highest key stored. A
+floor added to an entity whose storage already exists MUST apply from the next application of the
+file, under the same rule.
+:::
 
 ## normalize — the stored form
 
