@@ -989,6 +989,8 @@ generates:
 The target, its lines and the link row MUST be written as one unit: either all of them become durable or none does. The link row MUST be written through the link entity's own layer, so every rule that layer enforces holds for it, and a refusal of the link row MUST leave no target behind. Consumers of the target's creation MUST observe the link row: the target's creation event MUST NOT be delivered before the unit is durable.
 
 An input left empty whose entry declares `default:` MUST take the source property's value, wherever the action is invoked from; a required input with a default is satisfied by it.
+
+A prompt answer that is not of its field's type — text that is no number for a number field, a fraction for a whole number or a to-one's key, a value that is no ISO date for a date, an object or a list for any field — MUST be refused with a validation error naming that input, before anything is written.
 :::
 
 Without the shared unit the two writes race whatever reacts to the target. A [settlement](#settlements-payment-allocation) spreads a newly created payment over the payer's open invoices, oldest first: a payment recorded on the second invoice and allocated to it by a separate write lands on the first, and the allocation the clerk meant is then refused. Written as one unit, the settlement sees a payment with nothing left to allocate and leaves it where it was recorded.
@@ -1261,10 +1263,12 @@ transitions:
       - { field: ReplacedBy }            # an optional to-one
 ```
 
-The button opens an input form instead of the plain confirmation. The answers are written in the same write as the status, so the lock — a rule about user edits — does not refuse them, and a [check](/spec/entities#checks-declarative-validations) gated on the target status reads them. A required answer left out refuses the move, naming the field; an optional one left out leaves the field as stored. Declare a field only the move writes `readOnly: true`; a date stamped with the move is a `stampOn: { status }` field, not a prompt.
+The button opens an input form instead of the plain confirmation. The answers are written in the same write as the status, so the lock — a rule about user edits — does not refuse them, and a [check](/spec/entities#checks-declarative-validations) gated on the target status reads them. A required answer left out refuses the move, naming the field; an optional one left out leaves the field as stored. An answer is held to its field's rules, as an update of the record is: one that is not of the field's type, is longer than its `length`, is off its `pattern`, or names a to-one target that does not exist refuses the move naming the field — the lock does not stop the answers, but the field's own rules do, so a voided invoice can never be left pointing at an invoice that is not there. Declare a field only the move writes `readOnly: true`; a date stamped with the move is a `stampOn: { status }` field, not a prompt.
 
 ::: info Normative
 A prompt entry MUST name a field or a to-one relation of `forEntity`, at most once, and MUST NOT name its `function: EntityStatus` relation, its primary key, a `number:` field, a `stampOn: { status }` field or a `timestamp` field; a transition prompt entry MUST NOT declare `default:`. A conforming generator MUST present the inputs before the move, and its transition endpoint MUST refuse a request that leaves a `required` input empty with a validation error naming that field, after the `from` and `when` guards and before anything is written. The answers MUST be written in the same write as the target status — the write that publishes the `-transitioned` event — and the checks gated on the target status MUST be evaluated on the record carrying them. That write MUST NOT be refused by `immutableWhen`. An optional input left empty MUST leave the stored value unchanged. A transition without `prompt:` MUST generate exactly as before.
+
+An answer MUST be held to the rules of the field it is written to, as an update of the record is: an answer that is not of the field's type, is longer than its `length`, is off its `pattern` or its format, or names a to-one target with no row behind it MUST be refused with a validation error naming that field, and the record's checks that are not gated on a status MUST hold for the record carrying the answers — all before anything is written. Only the references the answers change are asked. `immutableWhen` does not refuse the answers.
 :::
 
 ## postings — source document to ledger
