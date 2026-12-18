@@ -168,6 +168,30 @@ Bind the block to a step after the one that mints the copy, or to a transition t
 `{shareUrl}` MUST be refused at parse time on a notify block whose record's entity declares no `share:`, in a `subject`, inside a `forEach`, and on a `schedules[].notify` whose source is cross-model. When the message is sent, after its recipient is resolved, the implementation MUST create one share link to the record's issued copy under the rules a user's link is created under — the `when` state, a stored copy, the tenant's switch and its cap, the declared `expiresAfterDays` — record the application as its creator with the sending block named, and put the link's absolute URL, built on the configured external address of the application, in its place. When no link can be created the message MUST NOT be sent, and the failure MUST follow the block's delivery contract — `outcome:` and `onNotifyFailed` as for a failed delivery. A message with nobody to send to MUST NOT create a link. An implementation MUST NOT log the URL.
 :::
 
+### A line that depends on the record: `{#if}`
+
+A message often has a sentence that applies only sometimes - the reason of a decline, a note that may be empty, a sentence for one status. A notify text says so with a block:
+
+```yaml
+    notify:
+      to: requestedBy
+      subject: "Request {number}{#if urgent} (urgent){/if}"
+      body: |
+        Your request {number} was declined.
+        {#if declineReason}Reason: {declineReason}{/if}
+        {#if Status == APPROVED}It is on its way.{/if}
+```
+
+The condition is a path a placeholder of the block may read, which holds when its value is set, or the one comparison an `event.when` guard takes. A block alone on its line takes the line with it when it is left out. There is no `else`: the other case is a second block with the negated condition.
+
+::: info Normative
+A `subject`, `body` or `html` MAY contain blocks `{#if <condition>}...{/if}`. A block MUST be closed, MUST NOT contain another block, and `#if` MUST be its only directive; a text breaking any of these MUST be rejected at parse time. The condition MUST be either a path that a `{placeholder}` of the same block may read - which holds when its value is set: not null, a text that is not blank, a boolean that is `true` - or one comparison `<Property> ==|!= <literal>` over a property of the record itself, validated and typed as an `event.when` term is, a seeded relation's row named by its `name` as a status is; a condition that does not resolve MUST be rejected at parse time.
+:::
+
+::: info Normative
+An implementation MUST keep a block's content when its condition holds and MUST leave it out otherwise; a block that is the only content of its line MUST take that line, line end included, with it when left out. The blocks MUST be decided before any value is interpolated, so that an interpolated value cannot open or close a block. A translation of the text MUST keep each condition as authored. A `{placeholder}` whose value is empty - no value, or a relation that is not set - MUST be interpolated as the empty string, in every part of the message.
+:::
+
 ### One message per related row: `forEach`
 
 Some sends are per-row rather than per-record — a payroll run mails every payslip to its own employee. `forEach:` names a related entity and the block sends one message per row of it; every path (recipient, placeholders, `attach`) then resolves against the **row**.
