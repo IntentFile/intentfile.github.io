@@ -96,6 +96,43 @@ A row holding no value in the target column is still in the report while the inp
 
 The target is a **field**: a relation itself is not one (name a field of it), and boolean and long-text fields are not parameterizable. A balance report declares its own `fromDate`/`toDate` window and may add further parameters, but not redeclare those two; a ledger report additionally declares its `account`.
 
+### aging — open documents by days past due
+
+An aged receivables or payables report puts the age of each open document in **columns**: what is not yet due, and what is overdue by each band of days, as of a date the reader chooses. `aging` declares those columns over the report's own grouping:
+
+```yaml
+reports:
+  - name: AgedReceivables
+    source: SalesInvoice
+    dimensions: [Customer.name]
+    aging:
+      due: due                  # when the document fell due
+      date: issuedOn            # optional: a document dated after the as-of date is not yet open
+      amount: "total - paid"    # the open amount: a numeric field, or numeric fields joined by + / -
+      buckets: [30, 60, 90]     # the band thresholds in days
+      # asOf: reportDate        # the as-of parameter's name, default asOf
+```
+
+After the dimensions and any measures, the report gains one column for documents not yet due, one per band, one beyond the last threshold, and *Open Amount*. Each is the sum of the open amount over the documents it holds. Days past due are the calendar days from the due date to the as-of date:
+
+| days past due | column |
+| --- | --- |
+| no due date | *Not Yet Due* |
+| less than 0 (due after the as-of date) | *Not Yet Due* |
+| 0 (due on the as-of date) | *Not Yet Due* |
+| 1 to 30 | *Overdue 1-30* |
+| 31 to 60 | *Overdue 31-60* |
+| 61 to 90 | *Overdue 61-90* |
+| 91 and more | *Overdue 90+* |
+
+On the day it falls due a document is not late, so the first band starts the day after; a document exactly on a threshold belongs to the band that threshold closes. `buckets` ascend and are positive; a leading `0` is accepted and ignored.
+
+The as-of date is a date [parameter](#parameters) the report declares on its own behalf, named `asOf` unless `asOf:` names it otherwise, whose value when the reader leaves it empty is the current date at each read. Only open documents count: a document whose open amount is zero is left out, while a negative open amount - an overpaid credit balance - stays in. With `date:`, a document dated after the as-of date is left out as well. An aging report aggregates, so without `scope` it counts the `live` rows.
+
+::: info Normative
+The bands MUST partition the rows: every row the report counts falls into exactly one of the not-yet-due column and the band columns, so that their sum equals *Open Amount* in every row of the report. A document due on or after the as-of date, and one with no due date, MUST be not yet due; a document due the day before the as-of date MUST be 1 day past due and MUST fall into the first band. Days past due MUST be counted in calendar days between dates. The as-of parameter MUST default to the current date at each read, never to a date fixed at generation.
+:::
+
 ### Chart
 
 `chart:` renders the report page as a chart instead of a table (the page keeps a table / chart toggle, so filters, export and print still work). A chart wants exactly one dimension and one or more measures — the dimension labels the axis and each measure becomes a series:
