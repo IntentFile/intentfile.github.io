@@ -993,6 +993,31 @@ An input left empty whose entry declares `default:` MUST take the source propert
 
 Without the shared unit the two writes race whatever reacts to the target. A [settlement](#settlements-payment-allocation) spreads a newly created payment over the payer's open invoices, oldest first: a payment recorded on the second invoice and allocated to it by a separate write lands on the first, and the allocation the clerk meant is then refused. Written as one unit, the settlement sees a payment with nothing left to allocate and leaves it where it was recorded.
 
+### The dialog says what the action does — `description:`, `submit:`, `help:`
+
+A create-from's dialog — the input form of its `prompt:`, or the plain confirmation of one without a prompt — shows the action's label and its inputs. It may also say what the action does, caption its run button and explain its inputs:
+
+```yaml
+generates:
+  - name: record-callback
+    from: Ticket
+    to: Callback
+    label: Record Callback
+    description: "Records that {Customer} was called back about ticket {number}. No e-mail is sent."
+    submit: Record
+    map: { Ticket: id }
+    prompt:
+      - { field: outcome, required: true, help: "What the customer said, in a sentence." }
+```
+
+- `description:` is one paragraph under the dialog's title, in the input form of a prompted create-from and in the confirmation of one without a prompt. It may name properties of the record the button was pressed on as `{property}`: a field, a to-one relation (shown by its target's display text), the name a `label:` generates, or a collection path the entity's `list:` shows.
+- `submit:` is the caption of the dialog's run button.
+- `help:` on a prompt entry is one line under that input's control.
+
+::: info Normative
+A `{property}` in `description` MUST name a property of the entity whose view shows the button, and MUST be reported as an authoring error when it names none, when the action has `scope: page`, and when the source is owned by another model. `description`, `submit` and a prompt entry's `help` MUST be reported as authoring errors on a create-from declaring `button: false`, and `help` MUST be reported on a transition's prompt entry. A conforming generator MUST show the description in both dialogs with each placeholder replaced by the record's value — a to-one by its target's display text, a property the record does not carry by nothing — and MUST show `submit` as the run button's caption and `help` under its input. Where the generator makes an action's label translatable, the three texts MUST be translatable the same way. The keys MUST NOT change the request the dialog sends or what the create-from writes, and a create-from declaring none of them MUST generate exactly as before.
+:::
+
 ### Event-driven creation — `event:`
 
 A create-from may declare an `event:` instead of relying on the button — the follow-up document is minted the moment the source reaches a state, with nobody clicking. The trigger comes from either axis of [the event vocabulary](#the-event-axis-lifecycle-and-process-step-events): the source's own lifecycle, or a process step. The canonical case is a document that arrives from the outside and is completed by an earlier step: a fine ingested by a webhook, whose responsible person is identified by a transition, must produce a declaration document from the fine and that person.
