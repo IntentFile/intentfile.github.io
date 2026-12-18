@@ -1022,6 +1022,26 @@ A `duplicate` with a `status:` gate is not a warning: it refuses the move into t
 - `severity: warn` is rejected with the gate (nobody can confirm a warning at a transition); `severity: error` is optional.
 - Two such moves at the same time cannot both pass.
 
+### duplicate with except — a shared placeholder repeats nothing
+
+A `duplicate` over one text field may list the values that repeat nothing. A VAT number is free text, and the customers who have none are all entered with the same stand-in, because the register they are reported in needs a number on every row: "a customer with this VAT number already exists" must be asked for a real number and never for the placeholder.
+
+```yaml
+- name: Customer
+  checks:
+    - { kind: duplicate, fields: [vatNumber], except: ['999999999999999'],
+        message: "A customer with this VAT number already exists: {match}" }
+```
+
+- A record whose value is one of `except` is treated as a record whose value is absent: it raises no warning however many records share the value, and a `duplicate` with a `status` gate never refuses it. Every other value is compared as before.
+- A value is recognised the way the check compares values: ignoring case and surrounding spaces.
+- `except` is taken by a `duplicate` over exactly one field, of a text type. Each entry is quoted text — a bare `999999999999999` is a number, no longer the text a person types, and is rejected; so are an empty list and a blank entry.
+- `except` on any other check kind is rejected, and so is `when` on a `duplicate`: a condition compares a value exactly, while a `duplicate` folds case and spaces.
+
+::: info Normative
+`except` MUST be accepted on a `duplicate` whose `fields` names exactly one field of a text type, as a non-empty list of quoted text values, and MUST be rejected on a `duplicate` over several fields or over a field that is not text, when empty, when an entry is blank or is not text, and on every other check kind. A record whose value of that field equals an entry of `except` — compared ignoring letter case and surrounding white space — MUST be treated as a record whose value is absent: it MUST NOT raise the warning, and MUST NOT be refused by a `duplicate` that declares `status:`. Every other value MUST be compared as without `except`. `when` MUST be rejected on a `duplicate`.
+:::
+
 ### kind: guard — a precondition over an aggregate
 
 A guard compares a keyed [aggregate](/spec/glue#aggregates-keyed-cross-entity-totals) against a minimum and decides what a violating write does:

@@ -35,6 +35,7 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [catalog `<key>_<category>` / `{name, lowercase}`](/spec/data#ui-labels) | a catalog message's plural form picked by its `count`, and a label lower-cased inside a sentence |
 | [`checks: severity: warn` / `duplicate` / `itemsCompare`](/spec/entities#severity-warn-warn-and-confirm-instead-of-refuse) | a check the person saving confirms instead of a refusal |
 | [`checks: duplicate` + `status` + `among`](/spec/entities#duplicate-with-a-status-gate-refused-at-the-move-into-a-status) | a duplicate refused at the move into a status, counting only rows in the listed statuses |
+| [`checks: duplicate` + `except`](/spec/entities#duplicate-with-except-a-shared-placeholder-repeats-nothing) | the values of a duplicate's one text field that repeat nothing: a shared placeholder is neither asked about nor refused |
 | [`checks: kind: guard`](/spec/entities#kind-guard-a-precondition-over-an-aggregate) | a precondition over an aggregate: block, mark for a task, or reject |
 | [`checks: kind: exists`](/spec/entities#kind-exists-a-write-that-needs-a-matching-row-of-another-entity) | a write refused unless a row of another entity - of this file or a `uses:` model - carries the values `match` reads off the record; a null value skips it |
 | [`checks: kind: notExists`](/spec/entities#kind-notexists-a-status-move-refused-while-a-matching-row-of-another-entity-exists) | a status move refused while a row of another entity matches; `{count}` in the message |
