@@ -176,6 +176,29 @@ reports:
 
 On the cash basis a leaf line's accounts are counter-accounts: `periodCredit` is the cash received from them, `periodDebit` the cash paid to them. Each posting of an entry touching a cash account MUST be attributed its proportional share of that entry's cash movement over the **whole** counter side — the cash debited, spread over the entry's credit side by amount, and the cash credited, spread over its debit side. Over a balanced entry the non-cash shares then add up to exactly the entry's net cash movement, so **operating + investing + financing equals the change in the cash accounts' balance for the window**; a generator MUST preserve that reconciliation. A transfer between two cash accounts is no cash flow, and an entry touching no cash account contributes nothing. Only the `period*` measures are valid on the cash basis (a cash flow is a movement within the window), and `date` MUST reach the entry through a to-one relation (`<relation>.<field>`), since the cash an entry moved is a fact about the entry. Anything else is an authoring error.
 
+### An opening register member
+
+A member of an opening-balance register (a union member whose `date:` is `startOfYear(<field>)`) may
+declare `opening: true`. The member's rows are then dated the first day of their year and open that
+year's books: a window whose From date is that day reads them in its **opening** columns, not as
+period turnover, so the year-to-date window an accountant runs from 1 January shows the year's opening
+balances where they belong. Every other window is unchanged - a window of the previous year never
+reaches the rows, and a window that starts earlier and spans the date counts them once, as period.
+Opening + period = closing holds for every row. Without the flag a row dated on the From date is a
+period row.
+
+```yaml
+reports:
+  - name: TrialBalance
+    kind: balance
+    union:
+      - { source: JournalEntryItem, date: journalEntry.entryDate, debit: debit, credit: credit,
+          columns: { account: account } }
+      - { source: OpeningBalance, date: "startOfYear(year)", opening: true, debit: debit, credit: credit,
+          columns: { account: account } }
+    dimensions: [account.code]
+```
+
 ### ledger reports
 
 `kind: ledger` lists the posted lines of ONE account in date order with a running balance - the account analysis (account card). It reads the same ledger as a balance report and adds the account to list and the per-line columns:
