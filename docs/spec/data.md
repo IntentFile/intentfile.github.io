@@ -108,6 +108,12 @@ A module's `languages:` declares its intent; what its data holds is what its tra
 An implementation that reports untranslated data MUST judge each `multilingual: true` entity by its stored translations: per supported language other than the default one, the number of its records and of those with no translation in that language. It MUST NOT report an entity whose records are all translated because the module does not declare the language, nor leave one unreported because the module declares it. It MAY fall back to the `languages:` declaration only for a module whose stored translations cannot be read. The counts are given only to a reader who may read the entity.
 :::
 
+The generated application reads the translations; it never writes them. A save that changes a translated value in the language the record is translated into is therefore refused rather than answered as a success with the change lost, and a deleted record takes its translations with it.
+
+::: info Normative
+The generated application MUST NOT store a translation. A write of a `multilingual: true` record, in a language the record has a translation in, that changes a translated value MUST be refused naming the property - never answered as a success with the change lost; a write that sends the translated value unchanged MUST keep the stored base value. Deleting a record MUST remove its translations.
+:::
+
 A [report](/spec/presentation#reports) reads the same data, so it reads it in the same language: a column bound to a translatable property is shown translated, whether the report is rooted at the multilingual entity or reaches it through a relation. A report grouping by a multilingual nomenclature therefore shows the same term as the pages beside it — before this was stated, a status column could read `DRAFT` next to a list reading the translated word, from the same record.
 
 ::: info Normative
