@@ -163,6 +163,12 @@ Without the marker the comparison is on a moving target: the read overlay shows 
 A property marked `translatable: false` carries no per-language value: no column in the entity's translation table, never overlaid on a read, read as stored in a report column, and refused in a translation seed. The default is `true`, and declaring it explicitly changes nothing. The marker must be able to mean something: on an entity that is not `multilingual: true`, or on a property that is not string-typed, it is an authoring error rather than an accepted no-op. A property a determination rule matches on, and a property a business-key lookup resolves by, must not be translated — matching on a translated property is an authoring error naming this marker.
 :::
 
+A value the implementation issues is never a label to translate: a `uuid`, a document number, or a property the implementation adds to the entity on its own.
+
+::: info Normative
+A value the implementation issues carries no per-language value, as if marked `translatable: false`: a `uuid` field, a field with `number:`, and every property the implementation adds to the entity on its own. A translation seed that sets a `uuid` or a numbered field is an authoring error.
+:::
+
 ### UI labels
 
 Generation also emits a per-project translation catalogue for every generated label: entity names (a humanised singular plus a plural form), field labels, form and report names, and report column headers. The default locale is generated for you; a translator adds a sibling locale folder with the same keys. The UI renders through these keys, falling back to the baked default label for any key a locale has not translated.
