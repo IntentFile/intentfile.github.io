@@ -134,7 +134,8 @@ dimensions through as `columns:` entries. The report's own `date`, `debit` and `
 union's columns and are left out. A member's `date:` may be `startOfYear(<field>)`, where the field
 is an integer: the row is dated the first day of that year. The opening columns then hold the
 register's rows dated before the window's From date, and opening + period = closing holds for every
-row. `correspondence:` and `cashAccounts:` are not combinable with a union.
+row. `correspondence:` and `cashAccounts:` are not combinable with a union, except `correspondence:` under
+`kind: ledger` (below).
 
 An account card (`kind: ledger`) may read the same union. `account:` names a to-one column every member
 passes through, and every member needs a primary key. The register member marked `opening: true` (see
@@ -154,6 +155,36 @@ reports:
           columns: { account: account } }
     account: account
 ```
+
+A member's `columns:` entry may also name a field - its own (`note: note`) or one to-one hop away
+(`number: JournalEntry.number`) - instead of a to-one relation. Such a scalar column is not mapped by every
+member: a member that does not map it reads it as empty, typed as the column, and the members that map it map
+fields of the same type. Under `kind: ledger`, `correspondence:` lists the accounts on the other side of each
+line's entry, the first hop of its member's `date:`; exactly one member may have such an entry, and the rows
+of the others - the register - show no counter-account. So the card keeps its per-line columns:
+
+```yaml
+reports:
+  - name: AccountAnalysis
+    kind: ledger
+    union:
+      - { source: JournalEntryItem, date: JournalEntry.date, debit: debit, credit: credit,
+          columns: { account: Account, number: JournalEntry.number,
+                     documentNumber: JournalEntry.documentNumber, note: note } }
+      - { source: OpeningBalance, date: "startOfYear(year)", opening: true, debit: debit, credit: credit,
+          columns: { account: Account, documentNumber: documentNumber } }
+    account: account
+    columns: [source, number, documentNumber, note]
+    correspondence: account.number
+```
+
+::: info Normative
+A union member's `columns:` entry MAY name a field of the member or of the entity one to-one relation of it
+points at; a member that does not map such a scalar column MUST read it as null, and the members mapping it
+MUST map fields of the same type. A `kind: ledger` report over a union MAY declare `correspondence:` when
+exactly one member's `date:` is a path over a to-one relation of that member; it is null for the rows of
+every other member.
+:::
 
 ```yaml
 reports:
