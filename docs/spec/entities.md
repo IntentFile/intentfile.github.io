@@ -37,7 +37,7 @@ fields:
 | `required` | NOT NULL; the generated required-value validation keys on this. A field that also carries a default (`defaultValue`, or `init` on a relation) is NOT demanded from the caller - the default satisfies it |
 | `length` | column length for string types |
 | `pattern` | an input-format regular expression the value must match (string / text fields only) |
-| `normalize` | the transforms that bring a `string` / `text` value to its stored form before the length check, `pattern` and `checks` read it - `trim`, `strip: "<characters>"`, `upper`, `lower`, `emptyToNull` (see [normalize](#normalize-the-stored-form)) |
+| `normalize` | the transforms that bring a `string` / `text` value to its stored form before the length check, `pattern` and `checks` read it - `trim`, `strip: "<characters>"`, `upper`, `lower`, `emptyToNull`, `phone: { default: "+<code>" }` (see [normalize](#normalize-the-stored-form)) |
 | `patternMessage` | what a value off the field's `pattern` is refused with, instead of the generic sentence quoting the regex: written in the default language and translated like a check message, `{label}` (the field's caption) and `{pattern}` interpolated; shown on the server's refusal, which names the field, and as the form input's hint. Requires `pattern` |
 | `format` | a named input format instead of a `pattern`: `email` or `iban` (see [format](#format-a-named-input-format)) |
 | `defaultValue` | the field's default: the column default, the reason a `required` field is not demanded from the caller, and the value a **new** row is seeded with in the UI (see [Field defaults](#defaultvalue-field-defaults)) |
@@ -168,21 +168,29 @@ judges that:
 - { name: iban,      type: string, length: 34, normalize: [strip: " ", upper] }
 - { name: code,      type: string, length: 10, normalize: lower }
 - { name: vatNumber, type: string, length: 20, unique: true, normalize: [trim, emptyToNull] }
+- { name: mobile,    type: string, length: 50, normalize: [strip: " -.()", { phone: { default: "+359" } }], pattern: '^\+[1-9][0-9]{6,14}$' }
 ```
 
 `normalize` is one transform or a list of them. `trim` removes leading and trailing whitespace;
-`strip` removes every occurrence of each character it lists; `upper` and `lower` fold the case;
-`emptyToNull` stores a blank result as no value. They apply in that order - trim, strip, the case
-fold, `emptyToNull` - whatever order they are written in. A form applies the same step when the input
+`strip` removes every occurrence of each character it lists; `phone` gives a national phone number
+its international form; `upper` and `lower` fold the case; `emptyToNull` stores a blank result as no
+value. They apply in that order - trim, strip, phone, the case fold, `emptyToNull` - whatever order
+they are written in. A form applies the same step when the input
 loses focus, so the user sees the stored form before saving.
 
 An optional `unique` field needs `emptyToNull`. A uniqueness key lets any number of rows hold no
 value, but it compares an empty string like any other value, so without it the second record saved
 without a value is refused as a duplicate.
 
+`phone` takes the dial prefix of a national number, quoted (a bare `+359` is a number). A value
+that starts with `00` gets `+` in its place, and a value that starts with a single `0` gets the
+prefix in its place, so `0898 123-456`, `00359898123456` and `+359898123456` are all stored as
+`+359898123456`. Any other value - `+49 30 1234567`, `12345`, an empty one - is left for the
+`pattern` to judge.
+
 ::: info Normative
 `normalize` MUST be accepted on a `string` or `text` field only. A conforming generator MUST apply
-its transforms in the fixed order trim, strip, case fold, `emptyToNull`, on every write of the record
+its transforms in the fixed order trim, strip, phone, case fold, `emptyToNull`, on every write of the record
 through the generated application, so that every writer stores the same form, and MUST apply them
 before the length check, `pattern` and `checks` read the value: each of them judges the value as it
 will be stored. A value the transforms leave non-matching is still refused by `pattern`. A generated
@@ -190,10 +198,13 @@ form MUST apply the same transforms when the input loses focus.
 `emptyToNull` MUST store a blank result - empty, or made only of whitespace, Unicode space separators
 or zero-width characters - as no value (null), and the uniqueness key, `pattern` and `checks` MUST
 read that no value.
+`phone` MUST replace a leading `00` by `+`; otherwise it MUST replace a leading `0` by its `default`;
+any other value MUST be left unchanged.
 A generator MUST reject as an authoring error: `normalize` on any other type; an empty list; a
 transform listed twice; `upper` together with `lower`; a `strip` with no characters; an argument on
-`trim`, `upper`, `lower` or `emptyToNull`; an unknown transform; and `emptyToNull` on a `required`
-field. A field declaring no `normalize` MUST generate byte-identical output.
+`trim`, `upper`, `lower` or `emptyToNull`; an unknown transform; `emptyToNull` on a `required`
+field; and a `phone` without an argument, with any key but `default`, or whose `default` is not `+`
+followed by one to four digits, the first not `0`. A field declaring no `normalize` MUST generate byte-identical output.
 :::
 
 ## label / countryLabels — what a field is called
