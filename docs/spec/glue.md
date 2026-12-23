@@ -1207,6 +1207,28 @@ A copy is part of the record, not a correction made to it afterwards. It is made
 
 **Normative.** A copy is written only when exactly one row covers, field by field, and MUST NOT replace a value the record carries — a typed value, a value a create-from copied, or a field's declared default. Both sides of a pair MUST be plain fields of the same declared type. A copy MUST be made on the write the lookup's event names — the create for `onCreate`, the update for `onUpdate` — when the `when` guard holds, after the record's declared defaults and before its calculated fields and checks are evaluated. A generated form that pre-fills a copied field from its `dependsOn` MUST instead show the value the lookup would copy for the record as the form holds it, falling back to the `dependsOn` value when the lookup reports `notFound` or `ambiguous`.
 
+### asOf — a dated series
+
+A register can also be a **dated series** rather than a set of periods: one exchange rate per currency per publication day, a price change, a tax-rate change. Each row takes effect on its date and stands until a newer row replaces it, so it has no end of its own. Declared with `start` alone every older row would be open-ended and every lookup `ambiguous`; with a hand-kept `end`, a record dated on a day with no row would be `notFound`. `asOf: true` takes the newest row on or before the record's date:
+
+```yaml
+resolves:
+  - name: invoiceRate
+    event: { onCreate: SalesInvoice }
+    set: currencyRate
+    from: CurrencyRate
+    match: { currency: currency }
+    between: { start: date, value: issuedOn, asOf: true }   # the newest row with start <= value
+    copy: { rate: rate }
+    outcome: rateResolution
+```
+
+With rates published on the 1st and the 15th, an invoice dated the 10th takes the 1st's rate, one dated the 15th the 15th's, and one dated before the 1st none.
+
+::: info Normative
+`between.asOf` MUST be `true` or `false`; any other value MUST be rejected, and `false` MUST mean the same as its absence. With `asOf: true`, `between.start` MUST be given and `between.end` MUST be rejected. The candidate rows are those whose `start` is on or before `value`, compared as the period mode compares them; a row with no `start` is not a candidate. The row found is the candidate with the greatest `start`. When no row is a candidate the outcome MUST be `notFound`; when two or more candidates share the greatest `start` it MUST be `ambiguous`, and a conforming generator MUST NOT choose between them. A conforming generator SHOULD find the row without reading every candidate.
+:::
+
 ## transitions — guarded status flips
 
 A per-record button that flips an entity's `function: EntityStatus` relation on demand — void, cancel, close, reopen — guarded by allowed source statuses and an optional condition. A flip from any other status (or a failing guard) is rejected; a successful flip publishes a `-transitioned` event that `postings` and integrations can observe.

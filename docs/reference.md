@@ -105,6 +105,7 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [`reversals`](/spec/glue#reversals-reverse-a-booked-document-red-storno) | a manual Reverse on a posted document - its negated twin, linked both ways |
 | [`resolves`](/spec/glue#resolves-fill-a-relation-from-a-register-valid-on-a-date) | fill a to-one from the register row valid on the record's date |
 | [`resolves[].copy`](/spec/glue#copy-the-values-the-covering-row-names) | scalars of the covering row written onto empty record fields on the record's own write, and shown by the form before the save |
+| [`resolves[].between.asOf`](/spec/glue#asof-a-dated-series) | look a dated series up as of the record's date: the newest row on or before it, a tie on that date being ambiguous |
 | [`transitions`](/spec/glue#transitions-guarded-status-flips) | guarded on-demand status flips (void / cancel / reopen) |
 | [`transitions[].stamp`](/spec/glue#stamp-the-transition-issues-the-document-number) | the transition draws the entity's `stampOn: issue` number in the same write as its status, after its gated checks pass |
 | [`transitions.prompt`](/spec/glue#prompt-the-transition-asks-for-input) | ask for the record's own fields before the move and write the answers with the status; a required one left out refuses the move |
