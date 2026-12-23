@@ -636,6 +636,8 @@ exports:
 
 A field takes its value from exactly one of `from:` — a field of the source, a one-hop `relation.field`, or a total over the rows, `sum(x)` / `count()` — `literal:` or `param:`, and says how it is written: a decimal `scale` (with a `decimalSeparator`, empty for an implied point), a date `pattern`, and for a positional file its `width`, `align`, `pad` and whether a longer value is `truncate`d. A delimited file takes a `delimiter`, a `quote` and `quoting: minimal | all`; an XML document a `root`, an `element` per record and a `name` (or `attribute: true`) per field.
 
+A delimited field may decide its own quoting with `quote: true` (every present value quoted) or `quote: false` (quoted only when it must be), whatever the export's `quoting` says. One record can then carry text in quotes and numbers bare, as an authority's file often requires. A quote character inside a quoted value is doubled. A positional or delimited export may also declare `endOfFile:`, text written once after the last record's line ending, such as the CTRL+Z an authority's file must end with (`endOfFile: "\x1A"`, a YAML escape in double quotes).
+
 Over a **report**, a field names one of the report's declared dimensions or measures exactly as the report declares it, a total over a measure is a sum of it (`sum(sum(taxBase))`), and a parameter names one of the report's own parameters. Over an **entity**, a parameter filters a field by `op` (`eq` `ne` `gt` `ge` `lt` `le`), and `orderBy` fixes the order of the rows.
 
 An export is offered two ways — as a **download** that answers the file, and as a function a scheduled job or extension code calls — and **every run is recorded on the ledger**: which export, its parameters, the stored file, a checksum of it, how many rows it wrote, who ran it and when, and how it ended.
@@ -648,6 +650,8 @@ Nothing is written approximately. A value wider than its positional field (unles
 A run that fails MUST be recorded on the ledger with its reason, and its file MUST NOT remain stored. A run refused for a missing or unreadable parameter fails before anything is produced and records nothing.
 
 The rows of an entity source MUST be written in a deterministic order: the declared `orderBy`, or the primary key.
+
+A field's `quote` MUST override the export's `quoting` for that field. Under `quote: false`, a value holding the delimiter, the quote character, a carriage return or a line feed MUST still be quoted. A quote character inside a quoted value MUST be doubled, and an absent value MUST be written empty. `endOfFile` MUST be written exactly once, after the line ending of the last record, including when no record was written. It MUST NOT be quoted, MUST NOT be followed by a line ending, and MUST be in the export's encoding, which the run's checksum covers. `quote` outside a delimited export, `quote: true` where the export's `quote` is empty, and an `endOfFile` that is empty, declared on an XML export, or not representable in the encoding MUST be rejected as authoring errors.
 :::
 
 Who may run an export is an ordinary [permission](/spec/surfaces#permissions) on its name, read access being the right to obtain the file.

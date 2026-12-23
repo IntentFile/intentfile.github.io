@@ -86,7 +86,7 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [`inbound.map` collections](/spec/glue#an-envelope-array-as-composition-children-collections) | an envelope array becomes the composition children of the created record, stored with it as one unit |
 | [`imports`](/spec/glue#imports-a-file-uploaded-into-rows) | an uploaded file (CSV with locale rules, MT940, camt.053) read into rows, whole or not at all, refused when it repeats a duplicate key |
 | [`outbound`](/spec/glue#outbound-departures-on-a-queue-or-a-topic) | a record emitted on a queue or a topic when an event fires |
-| [`exports`](/spec/glue#exports-a-file-in-an-exacting-format-over-a-query) | a fixed-width, delimited or XML file over an entity or a report, every run recorded on a ledger entity |
+| [`exports`](/spec/glue#exports-a-file-in-an-exacting-format-over-a-query) | a fixed-width, delimited or XML file over an entity or a report, every run recorded on a ledger entity; a delimited field may quote on its own (`quote: true \| false`), and `endOfFile:` writes a marker such as CTRL+Z after the last record |
 | [`rollups`](/spec/glue#rollups-denormalised-parent-totals) | counts, sums (decimal or integral columns), balance + status maintenance with one or both status seeds |
 | [`rollups[].where`](/spec/glue#which-children-count-where) | which child rows a roll-up reduces - `{ field, op, value }` terms, `eq` / `ne`, their AND; `value: null` tests for an empty property |
 | [`rollups.op: latest` / the carried columns](/spec/glue#the-newest-file-and-the-columns-a-child-carries) | the `of` value of the child with the newest `by`; `of` / `by` / `where` also read a file child's metadata and an audited child's audit columns |
