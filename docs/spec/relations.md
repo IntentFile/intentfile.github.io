@@ -91,6 +91,21 @@ For a to-one relation declaring `init: { flag: <field> }`, a conforming generato
 
   Fields only, and `valueFrom` is required (there is no option list to `filterBy`). The copy happens when a NEW line is opened; an existing line is never re-copied, so a later change to the header leaves already-entered lines untouched.
 
+- **Several triggers** (relation only): `dependsOn` may be a list of the mappings above. Each trigger that holds a value narrows the picker, an empty one does not, so a City picker can follow the Region when one is picked and the Country otherwise:
+
+```yaml
+- name: City
+  kind: manyToOne
+  to: City
+  dependsOn:
+    - { relation: Country, filterBy: Country }
+    - { relation: Region, filterBy: Region }
+```
+
+::: info Normative
+For a to-one relation whose `dependsOn` is a list, a conforming generator must offer in its picker the target rows that meet one condition per trigger holding a value - the target's `filterBy` equal to the trigger record's `valueFrom` - all of them together, and no condition for a trigger that is empty; with no trigger holding a value it must offer the rows it offers without `dependsOn`. A change of a trigger must narrow the offer again. Each entry must be validated as the one-trigger form is. A list on a field, an empty list and a trigger named twice are authoring errors. A model whose `dependsOn` mappings are all single must generate as before.
+:::
+
 - **`where`** filters the dropdown to options matching a static condition.
 - **`inlineCreate: false`** keeps a to-one's picker to existing rows: no affordance to create a target row from the picker. A row created that way is committed on its own, before the record holding the relation is saved, so whatever reacts to its creation runs first — a payment created from an allocation row's picker is settled against the oldest open invoice before the allocation is saved. Use it on such a picker and record the target from the document instead ([`link:`](/spec/glue#recorded-from-the-document-it-settles-prompt-and-link)). Absent, a generator decides; the value already held keeps its label either way.
 

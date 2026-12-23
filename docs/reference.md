@@ -22,7 +22,7 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [`format`](/spec/entities#format-a-named-input-format) | a named input format: `email`, or `iban` (the shape and the ISO 7064 check digits) |
 | [`single`](/spec/entities#fields) | a boolean at most one row holds, fleet-wide or `per` a to-one; `required: true` keeps a holder on every scope that has rows |
 | [`defaultValue`](/spec/entities#defaultvalue-field-defaults) | a field default: column default, satisfies `required`, and seeds a new row in the UI |
-| [`dependsOn`](/spec/relations) | link a dropdown to another, copy a value from the referenced record, or default a line from the open document header |
+| [`dependsOn`](/spec/relations) | link a dropdown to another (or to several - each one picked narrows it), copy a value from the referenced record, or default a line from the open document header |
 | [`inlineCreate`](/spec/relations#relation-attributes) | `false` keeps a to-one picker to existing rows - no create-from-the-picker |
 | [`function`](/spec/entities#function-the-presentation-role) | an explicit presentation role (Document, Setting, ...) |
 | [`label`](/spec/entities#label-a-stored-display-name) | a stored, read-only display name for lookups |
@@ -153,6 +153,7 @@ entities:
 - { name: Status,  kind: manyToOne, to: OrderStatus, function: EntityStatus, init: 1 }
 - { name: Company, kind: manyToOne, to: Company, init: { flag: base } }   # the row holding a single flag
 - { name: City,    kind: manyToOne, to: City, dependsOn: { relation: Country, filterBy: Country } }
+- { name: Town,    kind: manyToOne, to: City, dependsOn: [{ relation: Country, filterBy: Country }, { relation: Region, filterBy: Region }] }   # each trigger picked narrows it
 - { name: Product, kind: manyToOne, to: Product, where: { Type: 1 } }
 - { name: Customer, kind: manyToOne, to: Customer, pickable: { when: [registrationNumber != null, address != null], message: "Registration data incomplete" } }
 - { name: tags,    kind: manyToMany, to: Tag, through: OrderTag }   # link entity, named
