@@ -1302,6 +1302,12 @@ postings:
 
 `rule.match` is a single `column: literal` selector, and the literal has to say something: it is matched against the rule row's own column as authored, so a blank one looks up the empty value, matches no rule row, and sends *every* source document to the unposted worklist while the model, the generation and the deployment all stay healthy. An absent or blank match value is an authoring error, reported when the intent is read. A rule *row* whose match column is empty is a different thing - an ordinary row of the rule table, matched by no non-blank literal.
 
+A `map:` value that interpolates `{sourceProperty}` tokens - `reason: "Sales invoice {number}"` - is a **text** the posting writes into a record, and a text is a catalog message: its authored form is the default-language value, under `postings.<posting>.<field>`, its tokens named parameters, so a translation may move them. The record gets it in the application's language - the default language a message without a recipient uses - from that language's catalog, else as authored; never in the language of the user whose write raised the posting, because a record's data is in one language, the application's. An empty token reads as nothing. A copy, a literal and an expression are not texts, a reversing posting writes the text of the posting it reverses, and records written before keep their text. A create-from's computed item line cell is a text the same way, under `generates.<generate>.lines.<line>.<field>`.
+
+::: info Normative
+A conforming generator MUST seed the default-language catalog with every text a posting's `map:` or a create-from's computed item line writes, keyed per posting and field (per create-from, line and field), and MUST write the record's value in the application's default language - the catalog's text of that language where it has one, the authored text otherwise - with the tokens resolved as named parameters after the translation is chosen. The language of the user or event whose action raised the write MUST NOT decide it.
+:::
+
 ### Conditional rule column
 
 When the account column must be chosen by a **source value** — a payment posts to the bank account for a transfer, the cash account for cash — a single item row selects the rule column by a classifier instead of duplicating the row per case (the same `by` / `cases` / `default` shape a conditional value-copy uses). Quote it, since it carries colons and braces:
