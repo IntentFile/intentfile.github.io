@@ -980,6 +980,22 @@ Some moves must wait for the rows of another entity. A month must not be closed 
 - `{count}` in the message is the number of rows that refuse the move. A row in another status, or dated outside the window, does not block it.
 - `model` may name a model the file does not use - typically one that uses this model, so it cannot be used back. Its rows are found by name when the check runs, and a model that is not deployed has none. Its statuses are written as numeric ids.
 - A matching row created at the same moment as the move is either counted or stored after the move.
+- `having` refuses the move only while an aggregate of the matching rows holds. Each term is `count(*)` or `sum(<property>)` compared with a number, with `op` one of `==`, `!=`, `>=`, `<=`, `>`, `<`. `having` is one term or a list, and every term must hold. A store that ever received goods has stock movements, so "no movement exists" is the wrong rule; "they do not sum to zero" is the right one:
+
+```yaml
+- name: Store
+  checks:
+    # the inventory model uses this one, so it is named by model
+    - { kind: notExists, model: inventory, entity: StockMovement, match: { Store: id },
+        having: ["sum(quantity) != 0"], status: CLOSED,
+        message: "The store still holds stock - move or adjust it out before closing" }
+```
+
+With no matching row the move is accepted. `sum` takes a number property, and a sum over rows with no value is zero. The aggregate is computed by the data store, never by reading the rows.
+
+::: info Normative
+With `having`, the move MUST be refused only when at least one row matches and every `having` term holds over all the matching rows. The aggregate MUST be computed in the data store. Each of the following MUST be reported as an authoring error: `having` on a check of another kind; an empty `having`; a term that is not `count(*)` or `sum(<property>)` compared with a number; and, for a target of the file's own model, a `sum` of a property the target does not declare as a field or that is not a number.
+:::
 
 ### severity: warn — warn and confirm instead of refuse
 
