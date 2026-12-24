@@ -73,6 +73,7 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [`slots.title`](/spec/presentation#what-a-booked-slot-reads-as) | what a booked slot on the slot picker reads as - a field's value or a to-one's label, like `calendar.title`; defaults to the one required to-one besides `resource` |
 | [`documentItemsLayout: chat`](/spec/presentation#documentitemslayout-chat-conversation-threads) | render a document's items as a chat thread |
 | [`reports`](/spec/presentation#reports) | aggregations, charts, dashboard KPI tiles, balance and ledger reports, financial and cash-flow statements, user-set parameters, rows that open the records they count |
+| [`reports.aging`](/spec/presentation#aging-open-documents-by-days-past-due) | the aged receivables / payables columns - open amounts not yet due (a document due on the as-of date included) and by bands of days past due starting the day after the due date, summing to the open amount |
 | [`scope`](/spec/presentation#lifecycle-scope) | which lifecycle rows an aggregating report counts |
 | [`widgets`](/spec/presentation#widgets-custom-dashboard-tiles) | custom KPI / embedded-page dashboard tiles |
 | [`notify.forEach`](/spec/glue#one-message-per-related-row-foreach) | fan the block out over a related collection: one message per row, every bare path resolved against the row |
