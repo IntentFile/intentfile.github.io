@@ -18,7 +18,9 @@ Contributions are accepted under the repository's [Apache 2.0 license](LICENSE).
 
 | Content | Where |
 | --- | --- |
-| The specification chapters | `docs/spec/*.md` |
+| The specification, one page per area - the file names of the normative source (`fields.md`, `checks.md`, `schedules.md`, ...) | `docs/spec/*.md` |
+| The chapter pages that list an area's pages (`entities.md`, `presentation.md`, `glue.md`) | `docs/spec/*.md` |
+| Where a section's old address leads now | `docs/.vitepress/theme/moved.json` |
 | The one-line-per-construct DSL reference | `docs/reference.md` |
 | Worked examples | `docs/examples.md` |
 | The Intent-Driven Development manifesto | `docs/manifesto.md` |

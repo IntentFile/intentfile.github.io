@@ -116,13 +116,60 @@ export default defineConfig({
           collapsed: false,
           items: [
             { text: 'Overview', link: '/spec/' },
-            { text: 'Entities & fields', link: '/spec/entities' },
-            { text: 'Relations & multi-model', link: '/spec/relations' },
-            { text: 'Processes & forms', link: '/spec/processes' },
-            { text: 'Presentation', link: '/spec/presentation' },
-            { text: 'Declarative glue', link: '/spec/glue' },
-            { text: 'Scoped surfaces & roles', link: '/spec/surfaces' },
-            { text: 'Data, seeds & naming', link: '/spec/data' },
+          ],
+        },
+        {
+          text: 'Entities & fields',
+          collapsed: false,
+          items: [
+            { text: 'Fields', link: '/spec/fields' },
+            { text: 'Keys, defaults, numbering, sharing', link: '/spec/field-behaviour' },
+            { text: 'Checks', link: '/spec/checks' },
+            { text: 'Lifecycle & history', link: '/spec/lifecycle' },
+          ],
+        },
+        {
+          text: 'Relations & multi-model',
+          collapsed: false,
+          items: [
+            { text: 'Relations', link: '/spec/relations' },
+          ],
+        },
+        {
+          text: 'Processes & forms',
+          collapsed: false,
+          items: [
+            { text: 'Processes', link: '/spec/processes' },
+            { text: 'Forms & actions', link: '/spec/forms-and-actions' },
+          ],
+        },
+        {
+          text: 'Presentation',
+          collapsed: false,
+          items: [
+            { text: 'Reports', link: '/spec/reports' },
+            { text: 'Widgets, views & print', link: '/spec/views-and-print' },
+          ],
+        },
+        {
+          text: 'Declarative glue',
+          collapsed: false,
+          items: [
+            { text: 'Glue & the event axis', link: '/spec/glue-and-events' },
+            { text: 'Notifications', link: '/spec/notify' },
+            { text: 'Schedules', link: '/spec/schedules' },
+            { text: 'Integrations, imports & exports', link: '/spec/integration' },
+            { text: 'Roll-ups & settlements', link: '/spec/totals' },
+            { text: 'Create-from', link: '/spec/generates' },
+            { text: 'Transitions & postings', link: '/spec/transitions-and-postings' },
+          ],
+        },
+        {
+          text: 'Roles, tools, data',
+          collapsed: false,
+          items: [
+            { text: 'Scoped surfaces, roles & tools', link: '/spec/roles-and-tools' },
+            { text: 'Data, seeds & naming', link: '/spec/data-and-naming' },
           ],
         },
         {

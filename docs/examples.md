@@ -128,6 +128,6 @@ A payment settling many invoices (and an invoice settled by many payments) is mo
     - { name: CustomerPayment, kind: manyToOne, to: CustomerPayment, model: customer-payments, required: true }
 ```
 
-Generate the owners (leaves) first — `uoms`, `countries`, `currencies` — then `customers`, `customer-payments`, and finally `sales-invoices`; publish everything; open the shared shell. Because tables are [intent-prefixed](/spec/data#naming-and-tables), the projects share one schema without colliding.
+Generate the owners (leaves) first — `uoms`, `countries`, `currencies` — then `customers`, `customer-payments`, and finally `sales-invoices`; publish everything; open the shared shell. Because tables are [intent-prefixed](/spec/data-and-naming#naming-and-tables), the projects share one schema without colliding.
 
 See [Relations & multi-model](/spec/relations#multi-model-applications) for the full rules.

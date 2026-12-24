@@ -23,9 +23,9 @@ has a designated hand-off point that the intent wires in rather than describes:
 
 | Beyond the boundary | Why it is not intent | Where it goes |
 | --- | --- | --- |
-| **Protocol adaptation** — talking to an external system with a conversation shape: certificates, acknowledgments, retries and their backoff, batch and file transports | [`integrations`](/spec/glue#integrations-outbound-http) and [`inbound`](/spec/glue#inbound-webhooks) are one-line call-outs by design; a protocol has state and failure semantics no declaration should pretend to carry | an integration route in the platform's integration technology, feeding the entity's ordinary write path |
-| **Algorithms** — checksums, fuzzy matching, scoring, policy-driven tie-breaking | the format draws this line for [`pattern`](/spec/entities#fields) already: a format check, not a semantic one | a [calculated-field call-out](/spec/entities#calculated-fields) or a [service-task `delegate`](/spec/processes#service-tasks), hand-written in the project's custom folder |
-| **Statutory and designed form** — the exact mandated layout of a printed document | the [print template](/spec/presentation#printable-documents) is written create-if-absent *by design*: a formatted, audited artefact you adapt by hand and generation never overwrites | the authored template itself |
+| **Protocol adaptation** — talking to an external system with a conversation shape: certificates, acknowledgments, retries and their backoff, batch and file transports | [`integrations`](/spec/integration#integrations-outbound-http) and [`inbound`](/spec/glue#inbound-webhooks) are one-line call-outs by design; a protocol has state and failure semantics no declaration should pretend to carry | an integration route in the platform's integration technology, feeding the entity's ordinary write path |
+| **Algorithms** — checksums, fuzzy matching, scoring, policy-driven tie-breaking | the format draws this line for [`pattern`](/spec/fields#fields) already: a format check, not a semantic one | a [calculated-field call-out](/spec/field-behaviour#calculated-fields) or a [service-task `delegate`](/spec/processes#service-tasks), hand-written in the project's custom folder |
+| **Statutory and designed form** — the exact mandated layout of a printed document | the [print template](/spec/views-and-print#printable-documents) is written create-if-absent *by design*: a formatted, audited artefact you adapt by hand and generation never overwrites | the authored template itself |
 
 The pattern behind all three: the intent captures the **decision** (notify this party, derive this
 value, print this document), and hands off the **mechanics** (which wire format, which formula,
@@ -45,10 +45,10 @@ function — and determinism was the entire point.
 So the boundary is stated, not discovered:
 
 - **Inside**: the whole model layer, end to end — one YAML file to a running application, byte-for-byte repeatable.
-- **At the line**: extension points, hooks and call-outs — [`delegate`](/spec/processes#service-tasks) service tasks, [calculated-field call-outs](/spec/entities#calculated-fields), custom [action pages](/spec/processes#actions-custom-buttons) and [dashboard widgets](/spec/presentation#widgets-custom-dashboard-tiles), the authored [print template](/spec/presentation#printable-documents), an integration route. All of them are wired *by* the intent and survive regeneration; none of them are *described* by it.
+- **At the line**: extension points, hooks and call-outs — [`delegate`](/spec/processes#service-tasks) service tasks, [calculated-field call-outs](/spec/field-behaviour#calculated-fields), custom [action pages](/spec/forms-and-actions#actions-custom-buttons) and [dashboard widgets](/spec/views-and-print#widgets-custom-dashboard-tiles), the authored [print template](/spec/views-and-print#printable-documents), an integration route. All of them are wired *by* the intent and survive regeneration; none of them are *described* by it.
 - **Outside**: the hand-written content of those hand-offs — the developer's code, on the developer's side of the contract.
 
-Not fully intent-driven, in other words — intent-wired. That distinction is the [Guardrails](/spec/glue#guardrails)
+Not fully intent-driven, in other words — intent-wired. That distinction is the [Guardrails](/spec/transitions-and-postings#guardrails)
 in one sentence: curated vocabulary, non-negotiable escape hatch.
 
 ## Honest today, more tomorrow
@@ -72,9 +72,9 @@ A requirement that crosses the line is not a defect in your model — it is the 
 the format can receive, because it is how the vocabulary decides which construct to grow next.
 Recent constructs entered exactly this way: requirements that used to be hand-written delegates in
 every project (keyed running totals, guard preconditions, event-driven row posting) became
-[`aggregates`](/spec/glue#aggregates-keyed-cross-entity-totals),
-[`checks: kind: guard`](/spec/entities#kind-guard-a-precondition-over-an-aggregate) and
-[`posts`](/spec/glue#posts-derived-rows-on-an-event) — and the next candidates (event-driven
+[`aggregates`](/spec/totals#aggregates-keyed-cross-entity-totals),
+[`checks: kind: guard`](/spec/checks#kind-guard-a-precondition-over-an-aggregate) and
+[`posts`](/spec/transitions-and-postings#posts-derived-rows-on-an-event) — and the next candidates (event-driven
 document generation, effective-dated register lookup) are under discussion now.
 
 So when your requirement lands in the custom folder, tell the maintainers what it was:
