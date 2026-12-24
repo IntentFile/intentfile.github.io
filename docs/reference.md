@@ -170,6 +170,7 @@ entities:
 - { name: Number,  type: string, number: { series: Sales Invoice, per: Company, stampOn: create } }
 - { name: Status,  kind: manyToOne, to: OrderStatus, function: EntityStatus, init: 1 }
 - { name: Company, kind: manyToOne, to: Company, init: { flag: base } }   # the row holding a single flag
+- { name: Status,  kind: manyToOne, to: ShopOrderStatus, function: EntityStatus, init: { from: Kind, valueFrom: StartStatus } }   # the status the related Kind names
 - { name: City,    kind: manyToOne, to: City, dependsOn: { relation: Country, filterBy: Country } }
 - { name: Parent,  kind: manyToOne, to: Account, follows: "longestPrefix(number)" }       # follows a lookup until the user picks one
 - { name: Class,   kind: manyToOne, to: SettlementClass, follows: { of: Parent.Class, otherwise: None } }   # else the seeded row None
