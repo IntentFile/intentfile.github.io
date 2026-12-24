@@ -18,7 +18,7 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [`entities.dropped`](/spec/entities#renamedfrom-dropped-evolving-a-table-that-already-holds-data) | former field / to-one relation names whose columns are removed, data included - a field merely deleted from the file keeps its column |
 | [`visibleTo`](/spec/entities#role-scoped-field-visibility-visibleto) | an allow-list of roles that may read one field, enforced on the wire |
 | [`pattern`](/spec/entities#fields) | an input-format regular expression enforced in the UI and server-side |
-| [`normalize`](/spec/entities#normalize-the-stored-form) | a text field's stored form - trim, strip characters, fold case, a blank stored as no value - applied on every write before `pattern` and `checks` read it |
+| [`normalize`](/spec/entities#normalize-the-stored-form) | a text field's stored form - trim, strip characters, fold case, a blank stored as no value, a national phone number given its dial prefix - applied on every write before `pattern` and `checks` read it |
 | [`patternMessage`](/spec/entities#fields) | what a value off a field's `pattern` is refused with, translated |
 | [`format`](/spec/entities#format-a-named-input-format) | a named input format: `email`, `iban` (the shape and the ISO 7064 check digits), or `url` (an http(s) address, shown as a link) |
 | [`single`](/spec/entities#fields) | a boolean at most one row holds, fleet-wide or `per` a to-one; `required: true` keeps a holder on every scope that has rows |
