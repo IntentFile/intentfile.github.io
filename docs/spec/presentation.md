@@ -447,6 +447,14 @@ The template is a tree of layout tags (`page`, `header` / `footer`, `section` / 
 {{<Property>}}                     a line-item field (inside a table bound to the items)
 ```
 
+### What a relation is printed by
+
+The `document.<Relation>` placeholder and a relation column in a table bound to the items print the target of a to-one relation by its **label**: the one text the application shows that target by wherever a relation is displayed. It is, in this order: the target's `label:` expression; else its `name` field; else its `function: DocumentTitle` field; else its first string field that is not a `text` field. Where the target has neither a `label:` nor a `name` field, the first entry of the relation's `show:` that is a field of the target comes before the last two steps. A field that is `sensitive` or limited by `visibleTo` is not used for the last two steps, because a printed document is read by people it is withheld from.
+
+::: info Normative
+A generator labels a to-one relation's target in a printed document by the same property it labels it by on screen, except that a `sensitive` or role-restricted field is never the fallback label, and never prints the target's key in its place. A relation whose target resolves no label is left out of the generated print template, and the generation reports it, naming the document, the relation and what would label the target. A relation to a target of another model is labelled by the model that owns it.
+:::
+
 A placeholder may list several paths separated by `|`, and the **first one resolving to a non-blank value** is rendered, left to right:
 
 ```text
