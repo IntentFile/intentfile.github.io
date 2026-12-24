@@ -688,6 +688,7 @@ on:
   share:
     when: "status == ISSUED"      # required - only a record in this state can get a link
     copy: SalesInvoiceCopy        # required - the function: Snapshot child whose stored file is served
+    serves: created               # optional - created (the default) or latest
     roles: [SalesInvoiceShare]    # required - who may create and revoke links; [] admits nobody
     expiresAfterDays: 0           # optional - 0 (the default) = permanent
     expiry:                       # optional - the first entry the record meets sets the life
@@ -698,6 +699,7 @@ on:
 | --- | --- |
 | `when` | required - a record condition (`<property> ==\|!= <literal>`, a status by its seeded name); only a record in this state can have a link |
 | `copy` | required - the [`function: Snapshot`](#attachments-and-snapshots) composition child of this entity whose stored file a link serves |
+| `serves` | optional - which stored copy a link serves: `created`, the default, the copy that was the newest when the link was created; `latest`, the record's newest stored copy whenever the link is opened - see *Which copy* below |
 | `roles` | required - the roles, declared under [`permissions`](/spec/surfaces#permissions), that may create and revoke links; an empty list admits nobody, the administrator included |
 | `expiresAfterDays` | optional - the life of a new link in whole days, 0 to 3650; 0, the default, is permanent |
 | `expiry` | optional - a list of `{ when, days }`: a link created while the record meets an entry's `when` lives that entry's `days` (the first that holds); `expiresAfterDays` otherwise - see *Life by record* below |
@@ -712,6 +714,13 @@ over the record's own field or to-one, or one hop away over a to-one relation - 
 customer's kind, whose target may belong to another model (a nomenclature seeded there is named by
 its numeric id). The life is fixed when the link is created and stays with the link.
 
+**Which copy.** An invoice is issued once, and its link serves what was issued. A knowledge-base
+article, a procedure or a price list is revised and published again under the same number, and its
+readers hold a link they expect to read the current text through. `serves: latest` makes a link follow
+its record: each open serves the newest copy the record has stored, so a re-publish reaches every link
+already handed out. The link still serves a stored copy only, never the live record, so a revision in
+progress is not readable until its copy is stored.
+
 Sharing is declared, never configured. The entities whose documents an anonymous reader may ever
 receive are exactly those that carry a `share:` block, so the question is answered by reading the
 intent; an entity without the block has no links and no way to get one.
@@ -723,8 +732,9 @@ intent; an entity without the block has no links and no way to get one.
 - **A link serves one stored file, fixed when the link is created**: the record's newest copy at
   that moment. Opening it serves that file and nothing else - never the live record, a new render,
   another file or a listing. What the reader sees is what was issued; a copy minted later, after
-  an amendment, is reached only through a new link. A stored PDF is displayed inline; a stored
-  file of any other type is sent as a download.
+  an amendment, is reached only through a new link - unless the entity declares `serves: latest`,
+  and then every open serves the record's newest stored copy. A stored PDF is displayed inline; a
+  stored file of any other type is sent as a download.
 - **A token that does not answer** - unknown, expired, revoked, created in another tenant - gets
   one and the same not-found answer.
 - **A link can be revoked** at once, and may expire `expiresAfterDays` after it was created.
@@ -752,7 +762,8 @@ be rejected when the model is read. `when` MUST be a record condition that guard
 relation of the declaring entity. `copy` MUST name an entity of the same model that declares
 `function: Snapshot` and is a composition child of the declaring entity, and the declaring entity
 MUST be a printable document; any other `copy` MUST be rejected. Every entry of `roles` MUST be a
-role declared under `permissions`. `expiresAfterDays`, when present, MUST be a whole number from 0
+role declared under `permissions`. `serves`, when present, MUST be `created` or `latest`; omitted,
+it is `created`. `expiresAfterDays`, when present, MUST be a whole number from 0
 to 3650; omitted, it is 0. `expiry`, when present, MUST follow *Life by record*. `share:` on an entity that carries a `personal: true` relation, or whose
 composition ancestor carries one, MUST be rejected.
 
@@ -771,10 +782,13 @@ random source, independent of every identifier of the record. Only a hash of the
 stored, and the link MUST be disclosed once, in the answer that creates it.
 
 **Opening a link.** A link is opened at an unauthenticated URL carrying the token. The file a link
-serves MUST be fixed when the link is created and MUST be an immutable stored copy - the record's
-newest `copy` entry at that moment; a copy minted later is served only through a new link. The
-answer MUST be that file and nothing else - never the live record, a new render, another file or a
-listing. A PDF SHOULD be displayed inline, and a stored file of any other type SHOULD be sent as a
+serves MUST be an immutable stored copy of the link's own record. Under `serves: created`, or
+without `serves`, it MUST be fixed when the link is created - the record's newest `copy` entry at
+that moment; a copy minted later is served only through a new link. Under `serves: latest` it MUST
+be the record's newest stored `copy` entry at the moment of each open, read only after the record
+was found in its `when` state; a record without one MUST receive the not-found answer. The answer
+MUST be that file and nothing else - never the live record, a new render, another record's file or
+a listing. A PDF SHOULD be displayed inline, and a stored file of any other type SHOULD be sent as a
 download. A token MUST resolve only within the tenant its link was
 created in. A token that is unknown, expired, revoked, presented in another tenant, or whose file no
 longer exists MUST receive one and the same not-found answer, indistinguishable between those cases.
