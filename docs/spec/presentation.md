@@ -438,6 +438,14 @@ title; with none or several there is none.
 
 Both browse pages offer a switch to the other, and choosing a day, an event or a free slot opens the entity's own editor. So a document master may be browsed on a calendar — or booked from a slot picker — and still be edited as a document, with its line items, printing and workflow tasks intact: declaring a view never costs an entity its editing surface. A picker is how a record is *created*; the list or document page is how it is worked with afterwards, and an author needs both.
 
+### What the slot window refuses
+
+The `slots:` window draws the slot picker, and it is also a rule on the records: a create or an update whose start falls on a disabled weekday, outside `open`..`close`, or off the `step` grid counted from `open` is refused, as is one whose start another row already holds (per `resource:` value, when the slots are booked per a relation).
+
+::: info Normative
+A refusal of the slot window MUST name the entity, and the resource a slot is booked per, by their labels in the language of the refused request - never by an identifier. A write whose start another row already holds MUST be refused as a conflict (409 where the surface is HTTP), naming the start field as the refused one.
+:::
+
 ### A document's line items on a calendar
 
 When the entity declaring `view: calendar` is a document's **line-items** child, the document's items pane *is* the calendar instead of the row grid — the shape for a day-grained line, such as a booked day or an allocated hour:
