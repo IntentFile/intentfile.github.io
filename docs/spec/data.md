@@ -41,6 +41,12 @@ Row keys must match a field name, a **to-one** relation name (a collection has n
 
 A seed with `language: <code>` is a **translation** seed: it fills the per-language values of a `multilingual: true` entity, carrying the base row's `id` plus the translatable fields only.
 
+An entity translated into several languages has one translation seed per language, all filling the one translation table of the entity. A translation row is the record it translates and the seed's language - not a number of its own - so the seeds of two languages fill different rows in whatever order they are imported, and importing one language again leaves the other as it is.
+
+::: info Normative
+A translation row is identified by the record it translates (its `id`) and the seed's language. An implementation MUST import the translation seeds of one entity so that a language's rows never replace another language's, in any import order, and so that importing a language's seed again updates that language's translations of the records it names (when the seed updates existing rows) and adds the missing ones. A record translated more than once into one language - within one seed or across the entity's translation seeds of that language - is an authoring error. A translation of a record the entity's inline seed rows do not declare is an authoring error where every base row is known; both are reported with the seed's name.
+:::
+
 ### stage — what a status means to the lifecycle
 
 A seed row of a **status nomenclature** (the target of a `function: EntityStatus` relation) may classify itself with `stage`, a closed vocabulary:

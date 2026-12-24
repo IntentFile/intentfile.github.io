@@ -281,6 +281,11 @@ seeds:
   - name: countries
     entity: Country
     file: data/countries.csv
+  - name: statuses-bg           # one translation seed per language, each record once
+    entity: OrderStatus
+    language: bg
+    rows:
+      - { id: 1, name: "Чернова" }
 ```
 
 ## Planned — recognised but not yet implemented
