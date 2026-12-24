@@ -27,9 +27,9 @@ The altitude table is also a statement of what the format deliberately does **no
 
 | Beyond the boundary | Why it is not intent | The hand-off |
 | --- | --- | --- |
-| **Protocol adaptation** — conversation-shaped integration with an external system: certificates, acknowledgments, retries and their backoff, batch and file transports | [`integrations`](/spec/glue#integrations-outbound-http) and [`inbound`](/spec/glue#inbound-arrivals-from-outside) are one-line call-outs by design; a protocol has state and failure semantics no declaration should pretend to carry | an integration route in the platform's integration technology, feeding the entity's ordinary write path |
-| **Algorithms** — checksums, fuzzy matching, scoring, policy-driven tie-breaking | the format already draws this line for [`pattern`](/spec/entities#fields): a format check, not a semantic one | a [calculated-field call-out](/spec/entities#calculated-fields) or a [service-task `delegate`](/spec/processes#service-tasks), hand-written in the project's custom folder |
-| **Statutory and designed form** — the exact mandated layout of a printed document | the [print template](/spec/presentation#printable-documents) is written create-if-absent *by design*: a formatted, audited artefact adapted by hand | the authored template itself |
+| **Protocol adaptation** — conversation-shaped integration with an external system: certificates, acknowledgments, retries and their backoff, batch and file transports | [`integrations`](/spec/integration#integrations-outbound-http) and [`inbound`](/spec/integration#inbound-arrivals-from-outside) are one-line call-outs by design; a protocol has state and failure semantics no declaration should pretend to carry | an integration route in the platform's integration technology, feeding the entity's ordinary write path |
+| **Algorithms** — checksums, fuzzy matching, scoring, policy-driven tie-breaking | the format already draws this line for [`pattern`](/spec/fields#fields): a format check, not a semantic one | a [calculated-field call-out](/spec/field-behaviour#calculated-fields) or a [service-task `delegate`](/spec/processes#service-tasks), hand-written in the project's custom folder |
+| **Statutory and designed form** — the exact mandated layout of a printed document | the [print template](/spec/views-and-print#printable-documents) is written create-if-absent *by design*: a formatted, audited artefact adapted by hand | the authored template itself |
 
 The boundary is a feature, not a shortfall. Everything inside it is deterministic, regenerable and reviewable; everything outside it enters through a first-class, documented hand-off instead of a workaround. A format that models the *what* completely and hands the *how* to explicit extension points is more trustworthy than one that pretends to cover everything — and a requirement that falls outside the line is exactly the signal worth reporting, because that is how the vocabulary learns which construct to grow next. The framing, the extension-point inventory and the honesty this implies are on [their own page](/boundary).
 
@@ -179,7 +179,7 @@ A conforming generator MUST report a key it does not recognise as an authoring e
 ignoring it, and the report MUST name the key, where it appears, and - where one exists - the
 nearest declared name. Key names are **case-sensitive**: a key differing from a declared one only in
 case is unrecognised, and the report SHOULD say so, since it is the slip hardest to see by eye. This
-applies equally to a [seed row](/spec/data#seeds), whose keys are the target entity's own names
+applies equally to a [seed row](/spec/data-and-naming#seeds), whose keys are the target entity's own names
 rather than this specification's. A map whose keys are drawn from the model being described (a
 `map:` projection, a relation's `where:`, a widget's `at:`, a delegate's injected `fields:`) is
 validated against that model, not against this vocabulary.
@@ -187,7 +187,7 @@ validated against that model, not against this vocabulary.
 
 Being written as a mapping does not make a block free-form. A process [`trigger:`](/spec/processes),
 an [`abortOn:`](/spec/processes#aborton-cancel-the-instance-on-a-terminal-status), a glue
-[`event:`](/spec/glue#notifications) binding, a step's [`args:`](/spec/processes) and the blocks
+[`event:`](/spec/notify#notifications) binding, a step's [`args:`](/spec/processes) and the blocks
 nested inside them are each a fixed vocabulary, and a key outside it is unrecognised like any other.
 
 ::: info Normative
@@ -199,12 +199,16 @@ and not a lesser one - the step reads nothing, so the argument does nothing.
 
 ## In this section
 
-- [Entities & fields](/spec/entities) — the data model: fields, types, calculated values, document numbering, labels, checks, immutability, hierarchies, attachments and snapshots.
-- [Relations & multi-model](/spec/relations) — relations, composition, many-to-many, and referencing entities owned by another model.
-- [Processes & forms](/spec/processes) — workflows with user tasks, decisions, waits, boundary timers and abort-on-status; task forms and custom action buttons.
-- [Presentation](/spec/presentation) — reports, charts, dashboard widgets, calendar/range/slot views, chat-threaded documents, and printable documents.
-- [Declarative glue](/spec/glue) — notifications, schedules, integrations, webhooks, roll-ups, settlements, expansions, generates, transitions and postings.
-- [Scoped surfaces & roles](/spec/surfaces) — per-user and per-partner row-scoped surfaces, sensitive-field stripping, and permissions.
-- [Data, seeds & naming](/spec/data) — seed data, multilingual data and UI, and the physical naming rules.
+The specification is published one page per area, under the file names the normative source uses from version 1.23 on.
+
+| Chapter | Pages |
+| --- | --- |
+| Entities & fields | [Fields](/spec/fields) · [Keys, defaults, calculated fields, numbering and sharing](/spec/field-behaviour) · [Checks](/spec/checks) · [Immutability, lifecycle, history and hierarchy](/spec/lifecycle) |
+| Relations & multi-model | [Relations](/spec/relations) |
+| Processes & forms | [Processes](/spec/processes) · [Forms and actions](/spec/forms-and-actions) |
+| Presentation | [Reports](/spec/reports) · [Widgets, views and printable documents](/spec/views-and-print) |
+| Declarative glue | [Glue and the event axis](/spec/glue-and-events) · [Notifications](/spec/notify) · [Schedules](/spec/schedules) · [Integrations, imports and exports](/spec/integration) · [Roll-ups, aggregates and settlements](/spec/totals) · [Expansions and create-from](/spec/generates) · [Transitions, postings, reversals and lookups](/spec/transitions-and-postings) |
+| Scoped surfaces & roles | [Scoped surfaces, roles and tools](/spec/roles-and-tools) |
+| Data, seeds & naming | [Data, seeds and naming](/spec/data-and-naming) |
 
 For a one-line-per-construct lookup, see the [DSL reference](/reference).

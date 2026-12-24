@@ -60,7 +60,7 @@ A conforming generator must, for every composition, either delete the children w
 - { name: Product, kind: manyToOne, to: Product, where: { Type: 1 } }
 ```
 
-- **`function: EntityStatus`** marks the relation as the entity's managed status badge; `init:` seeds its default at the database level (a race-free start). This relation is what [`immutableWhen`](/spec/entities#immutablewhen-immutable-user-write-immutability), [`transitions`](/spec/glue#transitions-guarded-status-flips) and [`postings`](/spec/glue#postings-source-document-to-ledger) key on.
+- **`function: EntityStatus`** marks the relation as the entity's managed status badge; `init:` seeds its default at the database level (a race-free start). This relation is what [`immutableWhen`](/spec/lifecycle#immutablewhen-immutable-user-write-immutability), [`transitions`](/spec/transitions-and-postings#transitions-guarded-status-flips) and [`postings`](/spec/transitions-and-postings#postings-source-document-to-ledger) key on.
 - **`init: { flag: <field> }`** defaults a to-one relation to the target row holding the named `single` boolean, instead of a fixed record - a document's default company, base currency or default payment method is the row the user has flagged, not the row with id 1: `- { name: Company, kind: manyToOne, to: Company, init: { flag: base } }`. A create that leaves the relation unset takes the holder at the moment of the create, the create form preselects it, moving the flag moves the default for later records, and with no holder the relation stays empty (a `required` one is then refused as missing).
 
 ::: info Normative
@@ -92,7 +92,7 @@ For a to-one relation declaring `init: { flag: <field> }`, a conforming generato
   Fields only, and `valueFrom` is required (there is no option list to `filterBy`). The copy happens when a NEW line is opened; an existing line is never re-copied, so a later change to the header leaves already-entered lines untouched.
 
 - **`where`** filters the dropdown to options matching a static condition.
-- **`inlineCreate: false`** keeps a to-one's picker to existing rows: no affordance to create a target row from the picker. A row created that way is committed on its own, before the record holding the relation is saved, so whatever reacts to its creation runs first — a payment created from an allocation row's picker is settled against the oldest open invoice before the allocation is saved. Use it on such a picker and record the target from the document instead ([`link:`](/spec/glue#recorded-from-the-document-it-settles-prompt-and-link)). Absent, a generator decides; the value already held keeps its label either way.
+- **`inlineCreate: false`** keeps a to-one's picker to existing rows: no affordance to create a target row from the picker. A row created that way is committed on its own, before the record holding the relation is saved, so whatever reacts to its creation runs first — a payment created from an allocation row's picker is settled against the oldest open invoice before the allocation is saved. Use it on such a picker and record the target from the document instead ([`link:`](/spec/generates#recorded-from-the-document-it-settles-prompt-and-link)). Absent, a generator decides; the value already held keeps its label either way.
 
 ### Which target rows a picker offers — `pickable`
 
@@ -112,7 +112,7 @@ A picker lists the target's rows, and without a rule it offers every one of them
 
 `else:` decides what the picker does with a row that fails the condition. **`mark`** (the default) lists it, not choosable, with `message:` shown next to its name — so the person picking learns why before choosing; without an authored message the condition text itself is shown, and a marked row always says why. **`hide`** leaves it out. Either way, a value the record already holds keeps its label and stays listed, not choosable, when it fails the rule: a customer whose data was removed after the invoice was drafted never turns into an unlabelled key or an empty control. A picker narrowed by `dependsOn` or `where` applies the rule to what remains, and selects a single remaining option by itself only when exactly one remaining row is pickable.
 
-`pickable` governs the **picker**, not the write. An API call, an import or an automated create never sees a picker, so the write-side rule is declared separately — typically a [`checks: requiredWhen`](/spec/entities#kind-requiredwhen-a-value-required-only-under-a-condition) gated on the status that needs the value — and the two are meant to be declared together.
+`pickable` governs the **picker**, not the write. An API call, an import or an automated create never sees a picker, so the write-side rule is declared separately — typically a [`checks: requiredWhen`](/spec/checks#kind-requiredwhen-a-value-required-only-under-a-condition) gated on the status that needs the value — and the two are meant to be declared together.
 
 It is refused on anything but a `manyToOne` / `oneToOne`, on a `subset`, on a composition parent (preset by the context, never picked), on a `function: EntityStatus` relation (a read-only badge), and together with `leafOnly` (a hierarchy picker offers its own rows). A target owned by another model is held to the grammar when the model is read, and its properties are checked against the owning model at generation.
 
@@ -261,7 +261,7 @@ Cross-model dropdowns read the **owner's already-generated model** at generation
 2. **Publish everything** — every owner must be live for a consumer's cross-model dropdown to resolve.
 3. **Open the shared shell** — one grouped sidebar over every module.
 
-Because table names are [intent-prefixed](/spec/data#naming-and-tables), the projects share one schema without colliding.
+Because table names are [intent-prefixed](/spec/data-and-naming#naming-and-tables), the projects share one schema without colliding.
 
 ## related
 
@@ -303,5 +303,5 @@ Field visibility rules (a role-scoped or otherwise withheld property) apply to a
 ## See also
 
 - [Entities & fields](/spec/entities) — the fields and attributes a relation connects.
-- [Data, seeds & naming](/spec/data) — the physical naming that lets many models share a schema.
+- [Data, seeds & naming](/spec/data-and-naming) — the physical naming that lets many models share a schema.
 - [Declarative glue](/spec/glue) — roll-ups, settlements and postings that flow data along relations.
