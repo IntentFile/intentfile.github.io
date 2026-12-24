@@ -94,6 +94,8 @@ A parameter is bound on **every** read, so `initial` is what makes the untouched
 
 A row holding no value in the target column is still in the report while the input is empty; once a value is set, that row is outside the filter. A `timestamp` target is compared as a date, so a `le` bound includes the whole day chosen.
 
+A value the reader gives a parameter or a column filter that does not read as its type — a fraction for a whole number, a number beyond what the column holds, a date that is none — is refused before the report runs, in the reader's language, naming the parameter or the column by the label the report shows for it ([proposal 0251](https://github.com/IntentFile/intent-specification/pull/347)). A whole-number input accepts whole numbers only, so a fraction is caught before it is sent.
+
 The target is a **field**: a relation itself is not one (name a field of it), and boolean and long-text fields are not parameterizable. A balance report declares its own `fromDate`/`toDate` window and may add further parameters, but not redeclare those two; a ledger report additionally declares its `account`.
 
 ### A row opens the records it counts
