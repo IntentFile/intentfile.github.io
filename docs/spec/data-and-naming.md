@@ -156,7 +156,7 @@ A render's language applies to that render alone: consecutive renders in differe
 
 ### Keys are not translated
 
-Some string properties are **keys, not labels** — the column a [posting](/spec/glue#postings--source-document-to-ledger)'s determination rule matches on, the business key an [arrival](/spec/glue#inbound--arrivals-from-outside)'s lookup resolves a relation by, a code another model refers to. Such a value identifies a row; it is not text to be read in the reader's language. Declare it `translatable: false`:
+Some string properties are **keys, not labels** — the column a [posting](/spec/transitions-and-postings#postings-source-document-to-ledger)'s determination rule matches on, the business key an [arrival](/spec/integration#inbound-arrivals-from-outside)'s lookup resolves a relation by, a code another model refers to. Such a value identifies a row; it is not text to be read in the reader's language. Declare it `translatable: false`:
 
 ```yaml
 entities:
