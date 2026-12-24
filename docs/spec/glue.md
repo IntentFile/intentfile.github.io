@@ -729,7 +729,11 @@ A run that fails MUST be recorded on the ledger with its reason, and its file MU
 Every refusal of an export — a missing or unreadable parameter, a run that fails — MUST be a sentence in the language of the request, naming the record by its position in the file and the field by its name, and MUST NOT carry a failure's own technical text. The ledger records the reason as that request read it.
 
 The rows of an entity source MUST be written in a deterministic order: the declared `orderBy`, or the primary key.
+
+An export's rows, and every value it reads through a relation, MUST be read without a translation unless the export declares `languages:`, whoever or whatever runs it. A run of an export declaring `languages:` MUST be written in the language it names — the first declared when it names none — and never in the language of whoever runs it; a language outside the list MUST be refused before anything runs and record nothing.
 :::
+
+**The file's language is the export's.** A file for another system is a contract, so a `multilingual` source is written in its base values, whoever runs the export — a person working in another language, a scheduled job or extension code. `languages: [bg, en]`, each one of the model's `languages:`, lets a run choose: the download's `language` query parameter or the `language` argument of the function, the first by default. The ledger records each run's language, and `fileName:` may carry `{language}`. Declared on an export that writes nothing translated, `languages:` is an authoring error — every language would write the same file. One run writes one file in one language.
 
 Who may run an export is an ordinary [permission](/spec/surfaces#permissions) on its name, read access being the right to obtain the file.
 
