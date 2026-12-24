@@ -25,9 +25,21 @@ Roll-ups are recompute-on-event (self-healing), so they are **eventually consist
 
 Every roll-up recomputes on the child's **create, update and delete**, whatever its `op` reduces the children to - the event set belongs to the construct, not to the aggregation. The update pass is what a plain counter needs most: a child changes parents by an ordinary edit of its own parent relation. Moving a child to another parent - an edit of its `via` relation and nothing else - leaves BOTH parents right: the parent that received the child recomputes, and so does the parent it left, which does not go on counting a child that is no longer its own. That holds however the relation was written, including by a process step's field setter or a task form, which write one column and raise no ordinary change event.
 
+The capacity check holds for the child that LEAVES a parent as well as for the one that enters it. A cash desk whose opening of 100 funds payments through a receipt of 50 (an outflow of -50) has paid out 140 of 100 the moment that receipt is deleted or moved to another desk - the very effect lowering the receipt to 0 is refused for. Only a removal that moves the sum towards the ceiling is refused: a negative amount taken out. Taking a payment out lowers the sum and always goes through, and a child deleted together with its parent is never refused, since the whole set goes with it.
+
+::: info Normative
+A capacity check not gated by `guardAt:` MUST also hold for a child that leaves its parent - deleted, deleted together with a record that owns it, or moved to another parent: when the child counts in that parent, its amount is negative and the sum of the children left exceeds the capacity, the delete or the move MUST be refused with the refusal the check defines - `{sum}` the total with the child, `{requested}` what taking it out adds - decided together with the removal, and MUST write nothing. A child whose amount is zero or positive MUST NOT be refused for leaving, nor a child deleted together with its parent. A check gated by `guardAt:` is not evaluated on a removal.
+:::
+
 The parent may be owned by **another model**. When the roll-up's `via` relation is a cross-model reference, the child stays local - it owns the event that drives the recompute - while the parent's coordinates come from the owner's model, so a time-tracking model can maintain an `actualHours` total on a project the projects model owns. The referenced model must be declared in `uses`, and the parent's `field`, `capacity` and `balance` are validated against the owner's model at generation time; an unresolvable roll-up is reported rather than dropped silently.
 
 `capacity` and `balance` work on a cross-model parent, overdraw check included: the capacity is read off the parent, the balance is written alongside the sum, and the check that refuses a child row overdrawing the parent belongs to the child, which is local on this direction. That is what lets both sides of an n:m allocation be guarded from the module that owns the link rows - an invoice cannot be paid past its payable, and the payment it is paid from cannot be applied past its amount. A `balance` declared without a `capacity` is refused (the balance is `capacity - sum`). Only `status` stays local-only: it moves the parent through the owner's own status values.
+
+A child amount that fits its own column can still take its parent's total past the bound of the parent's column. The child is refused before anything is stored, whichever way the total is kept, and the refusal names the field the way the reader sees it.
+
+::: info Normative
+A child write whose parent total would exceed the bound of the parent's column MUST be refused with a validation outcome (400 where the surface is HTTP) naming the field by its label in the language of the refused request, the value it would become and the largest value the column holds - not by the entity's or the field's identifier - and MUST store nothing: a document item and its master's recalculated totals are one unit of work, and a `sum` roll-up onto a local parent is pre-checked on the child's write, `where` applied and the incoming row counted. A cross-model parent is not pre-checked.
+:::
 
 ### Which children count — `where:`
 
@@ -121,3 +133,13 @@ A conforming generator MUST run the document-side allocation when the settled do
 :::
 
 Allocation is eventually consistent, not transactionally exact, under concurrency — like every other recompute-on-event construct here.
+
+### When a document moves to another payer
+
+A document can be corrected after it was settled, for example an invoice re-filed under another customer. The money of the payer it no longer belongs to is given back, and the money of the payer it now belongs to settles it. An allocation from a payment that still matches the document is kept, and an edit that moves no `match` relation changes nothing, so an allocation a person removed by hand is not put back by an unrelated edit.
+
+::: info Normative
+A conforming generator MUST run the following when a change of the settled document changes the value of one of its `match` relations. It MUST release every allocation the document holds through the `junction` from a payment that no longer matches the document on every `match` relation, from the most recently created allocation first, as ordinary junction writes, so that the document's `paid` roll-up follows the release. It MUST then run the document-side allocation by the same rules as when the document became payable: payments in `order`, matched on `match` against the document as it now stands, each contributing its unallocated balance, up to the document's open amount, while the document is in one of `payableStatuses`. An allocation from a payment that still matches MUST be kept. A change that moves no `match` relation MUST NOT trigger it. A repeated run MUST leave the allocation unchanged.
+:::
+
+The status is read when the run happens: a document whose `paid` roll-up holds it in a paid status outside `payableStatuses` is released, but not settled again in the same run; the next run that reaches it, such as the new payer's next payment, settles it. The released money stays on account and is not spread onto the former payer's other open documents. A change that lowers the `total` below the amounts already allocated is not covered.

@@ -37,7 +37,11 @@ Add **`attach: print`** and the message carries the record's **own document** �
 
 The **language** of the message: `language:` fixes it; `languageFrom: <relation>.<field>` reads it per record from a one-hop to-one path of the entity the message is about (mutually exclusive with `language:`). Absent both — or when the resolved value is blank — the first entry of the application's configured language set is used at send time. It selects the print template and the language the attached document's own data is read in, both: see [the language of a render](/spec/data-and-naming#the-language-of-a-render).
 
-It is also the language the message's own **texts** are written in. The authored `subject`, `body` and `html` are the default-language texts: a generator seeds them in the default-language translation catalog, one entry per notify block, and the catalogs of the other languages translate them as they translate a label. A message goes out with the texts of its language where the catalog has them and the authored ones otherwise, its `{placeholder}`s filled after the translation is chosen, so a translation may move them. One file therefore serves a Bulgarian and an English counterparty alike, each reading the cover and the document in their own language - and the language of the person whose action sends the message plays no part. A block without an attachment may declare `language:` / `languageFrom:` too, for its texts alone, under the same rules. The translatable values a placeholder interpolates are read as before: whether they follow the message's language is not settled here.
+It is also the language the message's own **texts** are written in. The authored `subject`, `body` and `html` are the default-language texts: a generator seeds them in the default-language translation catalog, one entry per notify block, and the catalogs of the other languages translate them as they translate a label. A message goes out with the texts of its language where the catalog has them and the authored ones otherwise, its `{placeholder}`s filled after the translation is chosen, so a translation may move them. One file therefore serves a Bulgarian and an English counterparty alike, each reading the cover and the document in their own language - and the language of the person whose action sends the message plays no part. A block without an attachment may declare `language:` / `languageFrom:` too, for its texts alone, under the same rules. The translatable values a placeholder interpolates are read in that language too: the record's own fields, its relations', a fan-out anchor's and an escalation level's, each in its default-language value where it has no translation - so the Bulgarian counterparty reads the status and the country in Bulgarian, whoever moved the record. Who to mail and a schedule's own work are decided before and read as they were. A message about a record deleted since its event is still sent, with the event's values, and with `attach: recordPrint` every row's message is delivered in the language of the anchor's document.
+
+::: info Normative
+A conforming generator MUST read every translatable value a message interpolates - of the record the message is about, its relations, a fan-out's anchor and an escalation level - and the data of its attachment in the language the message is delivered in, never in the language of the person, event or step whose action sends it. A message about a record that no longer exists when it is delivered MUST still be sent, with the values the triggering event carried.
+:::
 
 ::: info Normative
 A generator MUST seed the default-language catalog with every notify block's `subject`, `body` and `html`, keyed per block, and MUST deliver each message in one language: its attachment's where it has one, else the block's `language` / `languageFrom`, else the default language - never the language of the person or event whose action sends it. The texts MUST be the catalog's in that language where the catalog has an entry and the authored ones otherwise, with placeholders resolved after the translation is chosen. `language` / `languageFrom` on a block without `attach` MUST be accepted under the rules that hold with one.
@@ -57,6 +61,32 @@ A generator MUST seed the default-language catalog with every notify block's `su
 
 ::: tip Failure semantics, per call site
 A recipient that resolves to no address is a **no-op** — recorded and skipped, so a record with nobody to notify never stalls a flow. A `transitions[].notify` can never fail its transition: the status flip is the contract and is already applied when the message is attempted, so a delivery failure is recorded and the transition still succeeds. A sending process step, whose whole purpose *is* the message, fails instead — so the platform's own retry applies.
+:::
+
+### One look for every message: `mailLayouts`
+
+The messages of one application usually share a look - a header, a card around the content, a footer saying why the recipient gets the mail. That look is declared once, as a named layout with a `{content}` slot for the block's own text, and every notify block takes it:
+
+```yaml
+mailLayout: standard                 # the default every notify block takes
+mailLayouts:
+  - name: standard
+    html: |
+      <table><tr><td class="header">Acme</td></tr>
+      <tr><td>{content}</td></tr>
+      <tr><td class="footer">You get this e-mail because you placed a request.</td></tr></table>
+    body: |
+      {content}
+
+      -- Acme
+```
+
+`mailLayouts` is a top-level list. A notify block names a layout with `layout: <name>`; without the key it takes the top-level `mailLayout` default, and `layout: none` keeps it out of that default. The block's `html` goes in the layout's `html` slot and its `body` in the layout's `body` slot; `subject` is never wrapped.
+
+::: info Normative
+A layout has a `name` and at least one of `html` and `body`; each of them MUST be a non-blank string carrying `{content}` exactly once. A layout without either, a duplicate name, the name `none`, and a key other than `name`, `html` and `body` MUST be rejected, as MUST a `layout` or a `mailLayout` naming no declared layout.
+
+The message of a block that takes a layout is the layout's `html` with `{content}` replaced by the block's `html`, and the layout's `body` with `{content}` replaced by the block's `body`. A part the block does not declare MUST stay absent - a layout MUST NOT give a block an `html` form it did not write - and a part the layout does not declare is the block's as written. The wrapped text is the message's text for every rule of the block: its placeholders, the layout's own included, resolve and are escaped exactly as the block's, and it is what is translated. A model declaring no `mailLayouts` MUST generate as before.
 :::
 
 ### Links back to the application: `{recordUrl}`, `{inboxUrl}`, `{appUrl}`
@@ -102,10 +132,34 @@ Inside a [`forEach`](#one-message-per-related-row-foreach) fan-out `{recordUrl}`
           next: end
 ```
 
-Bind the block to a step after the one that mints the copy, or to a transition that follows it: before the copy exists no link can be made, and the message is not sent.
+Bind the block to a step after the one that mints the copy, or to a transition that follows it: before the copy exists no link can be made, and the message is not sent. A message that is not sent leaves no live link behind: the link created for it is revoked, so a retried block never accumulates links that nobody received.
 
 ::: info Normative
-`{shareUrl}` MUST be refused at parse time on a notify block whose record's entity declares no `share:`, in a `subject`, inside a `forEach`, and on a `schedules[].notify` whose source is cross-model. When the message is sent, after its recipient is resolved, the implementation MUST create one share link to the record's issued copy under the rules a user's link is created under — the `when` state, a stored copy, the tenant's switch and its cap, the declared `expiresAfterDays` — record the application as its creator with the sending block named, and put the link's absolute URL, built on the configured external address of the application, in its place. When no link can be created the message MUST NOT be sent, and the failure MUST follow the block's delivery contract — `outcome:` and `onNotifyFailed` as for a failed delivery. A message with nobody to send to MUST NOT create a link. An implementation MUST NOT log the URL.
+`{shareUrl}` MUST be refused at parse time on a notify block whose record's entity declares no `share:`, in a `subject`, inside a `forEach`, and on a `schedules[].notify` whose source is cross-model. When the message is sent, after its recipient is resolved, the implementation MUST create one share link to the record's issued copy under the rules a user's link is created under — the `when` state, a stored copy, the tenant's switch and its cap, the declared `expiresAfterDays` — record the application as its creator with the sending block named, and put the link's absolute URL, built on the configured external address of the application, in its place. When no link can be created the message MUST NOT be sent, and the failure MUST follow the block's delivery contract — `outcome:` and `onNotifyFailed` as for a failed delivery. A message with nobody to send to MUST NOT create a link. When a link was created for a message that is then not sent — its delivery fails, or building the message after the link was created fails — the implementation MUST revoke that link, recording the application as revoking it with the sending block named. A link whose message was delivered MUST NOT be revoked for a failure after the delivery. An implementation MUST NOT log the URL.
+:::
+
+### A line that depends on the record: `{#if}`
+
+A message often has a sentence that applies only sometimes - the reason of a decline, a note that may be empty, a sentence for one status. A notify text says so with a block:
+
+```yaml
+    notify:
+      to: requestedBy
+      subject: "Request {number}{#if urgent} (urgent){/if}"
+      body: |
+        Your request {number} was declined.
+        {#if declineReason}Reason: {declineReason}{/if}
+        {#if Status == APPROVED}It is on its way.{/if}
+```
+
+The condition is a path a placeholder of the block may read, which holds when its value is set, or the one comparison an `event.when` guard takes. A block alone on its line takes the line with it when it is left out. There is no `else`: the other case is a second block with the negated condition.
+
+::: info Normative
+A `subject`, `body` or `html` MAY contain blocks `{#if <condition>}...{/if}`. A block MUST be closed, MUST NOT contain another block, and `#if` MUST be its only directive; a text breaking any of these MUST be rejected at parse time. The condition MUST be either a path that a `{placeholder}` of the same block may read - which holds when its value is set: not null, a text that is not blank, a boolean that is `true` - or one comparison `<Property> ==|!= <literal>` over a property of the record itself, validated and typed as an `event.when` term is, a seeded relation's row named by its `name` as a status is; a condition that does not resolve MUST be rejected at parse time.
+:::
+
+::: info Normative
+An implementation MUST keep a block's content when its condition holds and MUST leave it out otherwise; a block that is the only content of its line MUST take that line, line end included, with it when left out. The blocks MUST be decided before any value is interpolated, so that an interpolated value cannot open or close a block. A translation of the text MUST keep each condition as authored. A `{placeholder}` whose value is empty - no value, or a relation that is not set - MUST be interpolated as the empty string, in every part of the message.
 :::
 
 ### One message per related row: `forEach`

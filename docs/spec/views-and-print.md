@@ -37,6 +37,28 @@ widgets:
 
 `view: calendar` is also expressible as the role alias `function: Calendar`.
 
+### What a booked slot reads as
+
+A slot picker shows the booked slots of the days in view. `slots.title` names what such a slot
+reads as, the way `calendar.title` names what an event reads as: a field's value, or for a to-one
+relation the label of the record it refers to.
+
+```yaml
+- name: Appointment
+  view: slots
+  slots: { start: at, title: customer }   # a field, or a to-one relation
+  relations:
+    - { name: customer, kind: manyToOne, to: Customer, required: true }
+```
+
+Where the title is empty or its label cannot be read, the slot reads as the entity and the record's
+identity. Without `title:`, the entity's one required to-one relation other than `resource` is the
+title; with none or several there is none.
+
+::: info Normative
+`slots.title`, when present, MUST name a declared field or a to-one relation of the entity, and a violation MUST be reported as an authoring error. A conforming generator MUST label a booked slot with the booking's title - for a to-one relation the referenced record's display label, never its key - and MUST fall back to a label naming the entity and the record's identity when the title is empty or cannot be resolved. When `title` is absent and the entity declares exactly one required to-one relation other than `resource`, a generator MUST use that relation as the title. `title` MUST NOT change which writes the slot window or the booking check refuse.
+:::
+
 ### A view adds a page
 
 `view: calendar`, `view: range` and `view: slots` **add** a page; they never take one away. The entity keeps the page family its structure already implies — a list, a master-detail, or a document editor — and the view joins it:
@@ -48,6 +70,14 @@ widgets:
 | `/<Entity>/create`, `/<Entity>/<id>/edit` | the entity's own editor |
 
 Both browse pages offer a switch to the other, and choosing a day, an event or a free slot opens the entity's own editor. So a document master may be browsed on a calendar — or booked from a slot picker — and still be edited as a document, with its line items, printing and workflow tasks intact: declaring a view never costs an entity its editing surface. A picker is how a record is *created*; the list or document page is how it is worked with afterwards, and an author needs both.
+
+### What the slot window refuses
+
+The `slots:` window draws the slot picker, and it is also a rule on the records: a create or an update whose start falls on a disabled weekday, outside `open`..`close`, or off the `step` grid counted from `open` is refused, as is one whose start another row already holds (per `resource:` value, when the slots are booked per a relation).
+
+::: info Normative
+A refusal of the slot window MUST name the entity, and the resource a slot is booked per, by their labels in the language of the refused request - never by an identifier. A write whose start another row already holds MUST be refused as a conflict (409 where the surface is HTTP), naming the start field as the refused one.
+:::
 
 ### A document's line items on a calendar
 
@@ -99,6 +129,14 @@ The template is a tree of layout tags (`page`, `header` / `footer`, `section` / 
 {{document.<Relation>.<Field>}}    a field of a related record
 {{<Property>}}                     a line-item field (inside a table bound to the items)
 ```
+
+### What a relation is printed by
+
+The `document.<Relation>` placeholder and a relation column in a table bound to the items print the target of a to-one relation by its **label**: the one text the application shows that target by wherever a relation is displayed. It is, in this order: the target's `label:` expression; else its `name` field; else its `function: DocumentTitle` field; else its first string field that is not a `text` field. Where the target has neither a `label:` nor a `name` field, the first entry of the relation's `show:` that is a field of the target comes before the last two steps. A field that is `sensitive` or limited by `visibleTo` is not used for the last two steps, because a printed document is read by people it is withheld from.
+
+::: info Normative
+A generator labels a to-one relation's target in a printed document by the same property it labels it by on screen, except that a `sensitive` or role-restricted field is never the fallback label, and never prints the target's key in its place. A relation whose target resolves no label is left out of the generated print template, and the generation reports it, naming the document, the relation and what would label the target. A relation to a target of another model is labelled by the model that owns it.
+:::
 
 A placeholder may list several paths separated by `|`, and the **first one resolving to a non-blank value** is rendered, left to right:
 

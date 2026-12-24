@@ -83,6 +83,28 @@ A copy is part of the record, not a correction made to it afterwards. It is made
 
 **Normative.** A copy is written only when exactly one row covers, field by field, and MUST NOT replace a value the record carries — a typed value, a value a create-from copied, or a field's declared default. Both sides of a pair MUST be plain fields of the same declared type. A copy MUST be made on the write the lookup's event names — the create for `onCreate`, the update for `onUpdate` — when the `when` guard holds, after the record's declared defaults and before its calculated fields and checks are evaluated. A generated form that pre-fills a copied field from its `dependsOn` MUST instead show the value the lookup would copy for the record as the form holds it, falling back to the `dependsOn` value when the lookup reports `notFound` or `ambiguous`.
 
+### asOf — a dated series
+
+A register can also be a **dated series** rather than a set of periods: one exchange rate per currency per publication day, a price change, a tax-rate change. Each row takes effect on its date and stands until a newer row replaces it, so it has no end of its own. Declared with `start` alone every older row would be open-ended and every lookup `ambiguous`; with a hand-kept `end`, a record dated on a day with no row would be `notFound`. `asOf: true` takes the newest row on or before the record's date:
+
+```yaml
+resolves:
+  - name: invoiceRate
+    event: { onCreate: SalesInvoice }
+    set: currencyRate
+    from: CurrencyRate
+    match: { currency: currency }
+    between: { start: date, value: issuedOn, asOf: true }   # the newest row with start <= value
+    copy: { rate: rate }
+    outcome: rateResolution
+```
+
+With rates published on the 1st and the 15th, an invoice dated the 10th takes the 1st's rate, one dated the 15th the 15th's, and one dated before the 1st none.
+
+::: info Normative
+`between.asOf` MUST be `true` or `false`; any other value MUST be rejected, and `false` MUST mean the same as its absence. With `asOf: true`, `between.start` MUST be given and `between.end` MUST be rejected. The candidate rows are those whose `start` is on or before `value`, compared as the period mode compares them; a row with no `start` is not a candidate. The row found is the candidate with the greatest `start`. When no row is a candidate the outcome MUST be `notFound`; when two or more candidates share the greatest `start` it MUST be `ambiguous`, and a conforming generator MUST NOT choose between them. A conforming generator SHOULD find the row without reading every candidate.
+:::
+
 ## transitions — guarded status flips
 
 A per-record button that flips an entity's `function: EntityStatus` relation on demand — void, cancel, close, reopen — guarded by allowed source statuses and an optional condition. A flip from any other status (or a failing guard) is rejected; a successful flip publishes a `-transitioned` event that `postings` and integrations can observe.
@@ -137,10 +159,12 @@ transitions:
       - { field: ReplacedBy }            # an optional to-one
 ```
 
-The button opens an input form instead of the plain confirmation. The answers are written in the same write as the status, so the lock — a rule about user edits — does not refuse them, and a [check](/spec/checks#checks-declarative-validations) gated on the target status reads them. A required answer left out refuses the move, naming the field; an optional one left out leaves the field as stored. Declare a field only the move writes `readOnly: true`; a date stamped with the move is a `stampOn: { status }` field, not a prompt.
+The button opens an input form instead of the plain confirmation. The answers are written in the same write as the status, so the lock — a rule about user edits — does not refuse them, and a [check](/spec/checks#checks-declarative-validations) gated on the target status reads them. A required answer left out refuses the move, naming the field; an optional one left out leaves the field as stored. An answer is held to its field's rules, as an update of the record is: one that is not of the field's type, is longer than its `length`, is off its `pattern`, or names a to-one target that does not exist refuses the move naming the field — the lock does not stop the answers, but the field's own rules do, so a voided invoice can never be left pointing at an invoice that is not there. Declare a field only the move writes `readOnly: true`; a date stamped with the move is a `stampOn: { status }` field, not a prompt.
 
 ::: info Normative
 A prompt entry MUST name a field or a to-one relation of `forEntity`, at most once, and MUST NOT name its `function: EntityStatus` relation, its primary key, a `number:` field, a `stampOn: { status }` field or a `timestamp` field; a transition prompt entry MUST NOT declare `default:`. A conforming generator MUST present the inputs before the move, and its transition endpoint MUST refuse a request that leaves a `required` input empty with a validation error naming that field, after the `from` and `when` guards and before anything is written. The answers MUST be written in the same write as the target status — the write that publishes the `-transitioned` event — and the checks gated on the target status MUST be evaluated on the record carrying them. That write MUST NOT be refused by `immutableWhen`. An optional input left empty MUST leave the stored value unchanged. A transition without `prompt:` MUST generate exactly as before.
+
+An answer MUST be held to the rules of the field it is written to, as an update of the record is: an answer that is not of the field's type, is longer than its `length`, is off its `pattern` or its format, or names a to-one target with no row behind it MUST be refused with a validation error naming that field, and the record's checks that are not gated on a status MUST hold for the record carrying the answers — all before anything is written. Only the references the answers change are asked. `immutableWhen` does not refuse the answers.
 :::
 
 ## postings — source document to ledger
@@ -178,6 +202,12 @@ postings:
 
 `rule.match` is a single `column: literal` selector, and the literal has to say something: it is matched against the rule row's own column as authored, so a blank one looks up the empty value, matches no rule row, and sends *every* source document to the unposted worklist while the model, the generation and the deployment all stay healthy. An absent or blank match value is an authoring error, reported when the intent is read. A rule *row* whose match column is empty is a different thing - an ordinary row of the rule table, matched by no non-blank literal.
 
+A `map:` value that interpolates `{sourceProperty}` tokens - `reason: "Sales invoice {number}"` - is a **text** the posting writes into a record, and a text is a catalog message: its authored form is the default-language value, under `postings.<posting>.<field>`, its tokens named parameters, so a translation may move them. The record gets it in the application's language - the default language a message without a recipient uses - from that language's catalog, else as authored; never in the language of the user whose write raised the posting, because a record's data is in one language, the application's. An empty token reads as nothing. A copy, a literal and an expression are not texts, a reversing posting writes the text of the posting it reverses, and records written before keep their text. A create-from's computed item line cell is a text the same way, under `generates.<generate>.lines.<line>.<field>`.
+
+::: info Normative
+A conforming generator MUST seed the default-language catalog with every text a posting's `map:` or a create-from's computed item line writes, keyed per posting and field (per create-from, line and field), and MUST write the record's value in the application's default language - the catalog's text of that language where it has one, the authored text otherwise - with the tokens resolved as named parameters after the translation is chosen. The language of the user or event whose action raised the write MUST NOT decide it.
+:::
+
 ### Conditional rule column
 
 When the account column must be chosen by a **source value** — a payment posts to the bank account for a transfer, the cash account for cash — a single item row selects the rule column by a classifier instead of duplicating the row per case (the same `by` / `cases` / `default` shape a conditional value-copy uses). Quote it, since it carries colons and braces:
@@ -190,6 +220,12 @@ When the account column must be chosen by a **source value** — a payment posts
 `by` is a source field or to-one relation, compared as a number (like a `when` guard); `cases` keys are the classifier's ids and values are columns of the rule entity; `default` (optional) is the fallback column. When no case matches and there is no default — or the selected column is null — the posting skips to the unposted worklist, exactly as a null `rule(<column>)` does. A conditional cell already branches the account, so it cannot also carry a row `when`.
 
 **An amended source rewrites its post.** A document that is rejected, corrected and issued again reaches the posting's moment a *second* time, and the post made the first time no longer describes it. So the derived content — the header assignments and every guarded item row — is compared with the post the back-reference finds: identical is a redelivery and writes nothing, different rewrites *that* post in place. One source has at most one post, before and after. The comparison is order-insensitive (stored rows have no declared order) and compares numbers by value, so a rescaled amount is not a change; a half-post — an item write that failed after the document was saved — is the same case, and completes.
+
+**A source that derives no item is not posted.** A posting whose every item row carries a `when` can meet a source that qualifies for none of them - a depreciation whose amount is 0.00, an invoice with nothing taxable. A created document of no lines is not a post, it is a draft somebody has to reject, so none is created: no number is drawn from its series, nothing is recorded for it, no process starts on it. The source is posted on the occasion that next makes it due - for an `onCreate` posting, the update that gives it something to post. A source that already has a live created document is compared as above: a draft amended down to no item loses its lines and keeps its header.
+
+::: info Normative
+Where the derived item set is empty and the `backReference` finds no live created document, a conforming generator MUST NOT create one, and MUST decide so before the created document is written. For a posting whose event is `onCreate`, an update of a source that has no live created document and derives at least one item MUST create the post; a create and an update committed in one unit of work MUST produce one created document.
+:::
 
 The back-reference is the posting's to write. It is read-only to users - a create drops a value sent for it, an update keeps the stored one - so an accountant who links a hand-written entry to the invoice it concerns has not handed that entry to the posting, which would otherwise rewrite it on the invoice's next issue. The same holds for a `posts` entry's `idempotentBy`, which a user could otherwise set to make the rule skip.
 

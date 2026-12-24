@@ -41,6 +41,12 @@ Row keys must match a field name, a **to-one** relation name (a collection has n
 
 A seed with `language: <code>` is a **translation** seed: it fills the per-language values of a `multilingual: true` entity, carrying the base row's `id` plus the translatable fields only.
 
+An entity translated into several languages has one translation seed per language, all filling the one translation table of the entity. A translation row is the record it translates and the seed's language - not a number of its own - so the seeds of two languages fill different rows in whatever order they are imported, and importing one language again leaves the other as it is.
+
+::: info Normative
+A translation row is identified by the record it translates (its `id`) and the seed's language. An implementation MUST import the translation seeds of one entity so that a language's rows never replace another language's, in any import order, and so that importing a language's seed again updates that language's translations of the records it names (when the seed updates existing rows) and adds the missing ones. A record translated more than once into one language - within one seed or across the entity's translation seeds of that language - is an authoring error. A translation of a record the entity's inline seed rows do not declare is an authoring error where every base row is known; both are reported with the seed's name.
+:::
+
 ### stage — what a status means to the lifecycle
 
 A seed row of a **status nomenclature** (the target of a `function: EntityStatus` relation) may classify itself with `stage`, a closed vocabulary:
@@ -105,13 +111,19 @@ A `languages:` entry and a translation seed's `language:` MUST be an ISO 639-1 l
 A module's `languages:` declares its intent; what its data holds is what its translation tables hold. Whether a multilingual entity's data is translated into a language is answered by counting its records that have no translation row in that language.
 
 ::: info Normative
-An implementation that reports untranslated data MUST judge each `multilingual: true` entity by its stored translations: per supported language other than the default one, the number of its records and of those with no translation in that language. It MUST NOT report an entity whose records are all translated because the module does not declare the language, nor leave one unreported because the module declares it. It MAY fall back to the `languages:` declaration only for a module whose stored translations cannot be read. The counts are given only to a reader who may read the entity.
+An implementation that reports untranslated data MUST judge each `multilingual: true` entity by its stored translations: per supported language other than the module's base language - the first entry of its `languages:`, else the default one - the number of its records and of those with no translation in that language. A record is untranslated in a language unless its translation in that language holds a value for every translatable property. A supported language written with a region is counted as its primary subtag. It MUST NOT report an entity whose records are all translated because the module does not declare the language, nor leave one unreported because the module declares it. It MAY fall back to the `languages:` declaration only for a module whose stored translations cannot be read. The counts are given only to a reader who may read the entity.
+:::
+
+The generated application reads the translations; it never writes them. A save that changes a translated value in the language the record is translated into is therefore refused rather than answered as a success with the change lost, and a deleted record takes its translations with it.
+
+::: info Normative
+The generated application MUST NOT store a translation. A write of a `multilingual: true` record, in a language the record has a translation in, that changes a translated value MUST be refused naming the property - never answered as a success with the change lost; a write that sends the translated value unchanged MUST keep the stored base value. Deleting a record MUST remove its translations.
 :::
 
 A [report](/spec/reports#reports-1) reads the same data, so it reads it in the same language: a column bound to a translatable property is shown translated, whether the report is rooted at the multilingual entity or reaches it through a relation. A report grouping by a multilingual nomenclature therefore shows the same term as the pages beside it — before this was stated, a status column could read `DRAFT` next to a list reading the translated word, from the same record.
 
 ::: info Normative
-Every read of a translatable property of a `multilingual: true` entity is served in the caller's requested language, and a report column bound to such a property is such a read. What a report **matches** is unaffected: a report's `filter:`, its [`scope`](/spec/reports#lifecycle-scope) and any condition applied to it are evaluated against the stored, untranslated values — so translating content can never change which rows a report returns, only how they read. A property with no translation for the requested language, and a caller who requested none, both read the stored value.
+Every read of a translatable property of a `multilingual: true` entity is served in the caller's requested language, and a report column bound to such a property is such a read. What a report **matches** is unaffected: a report's `filter:` and its [`scope`](/spec/reports#lifecycle-scope) are evaluated against the stored, untranslated values — so translating content can never change which rows a report returns, only how they read. A report parameter is the exception: its value is typed by the reader, so a parameter whose target is shown translated MUST be compared with the value the column shows - the translation in the caller's requested language, else the stored value. A property with no translation for the requested language, and a caller who requested none, both read the stored value.
 :::
 
 A record has at most one translation per language, and the language is stored as its lower-case code, the one a translation seed declares. Every read of the entity, a search in the reader's language and a report all rely on it, so it holds for whatever writes the translations, not only for the seeds. A translation loaded as `BG`, or a second `bg` translation of the same record, would otherwise read on the form and be missed or counted twice by the report beside it, with no error anywhere.
@@ -161,6 +173,12 @@ Without the marker the comparison is on a moving target: the read overlay shows 
 
 ::: info Normative
 A property marked `translatable: false` carries no per-language value: no column in the entity's translation table, never overlaid on a read, read as stored in a report column, and refused in a translation seed. The default is `true`, and declaring it explicitly changes nothing. The marker must be able to mean something: on an entity that is not `multilingual: true`, or on a property that is not string-typed, it is an authoring error rather than an accepted no-op. A property a determination rule matches on, and a property a business-key lookup resolves by, must not be translated — matching on a translated property is an authoring error naming this marker.
+:::
+
+A value the implementation issues is never a label to translate: a `uuid`, a document number, or a property the implementation adds to the entity on its own.
+
+::: info Normative
+A value the implementation issues carries no per-language value, as if marked `translatable: false`: a `uuid` field, a field with `number:`, and every property the implementation adds to the entity on its own. A translation seed that sets a `uuid` or a numbered field is an authoring error.
 :::
 
 ### UI labels

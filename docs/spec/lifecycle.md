@@ -42,7 +42,7 @@ Everything else about statuses is stated one edge at a time: `init:` says where 
 - A status not listed as any `from` is **terminal**; a status listed nowhere is simply unreachable through this entity.
 
 ::: info Normative
-A conforming generator MUST validate every status write against the graph — user, workflow, glue, transition button alike — and reject a move no edge declares, with a message naming both statuses. Enforcement therefore belongs to the layer every writer passes through (the generated persistence layer), never to the transition endpoints alone, which would leave every other writer unguarded. Where the status relation declares `init:`, a record MUST also be *created* in that status: entering the lifecycle anywhere else skips the graph rather than travelling it.
+A conforming generator MUST validate every status write against the graph — user, workflow, glue, transition button alike — and reject a move no edge declares, with a message naming both statuses. Enforcement therefore belongs to the layer every writer passes through (the generated persistence layer), never to the transition endpoints alone, which would leave every other writer unguarded. Where the status relation declares `init:`, a record MUST also be *created* in that status - with `init: { from, valueFrom }`, in the status its related record names, when it names one: entering the lifecycle anywhere else skips the graph rather than travelling it.
 :::
 
 ::: info Normative

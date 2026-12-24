@@ -108,11 +108,13 @@ With it, an unqualified row refuses the whole create-from with the authored mess
 
 **Every refusal of a create-from is in the reader's language.** A run refused — no row qualifying the rule, an unqualified row under `refuse:`, a required `prompt:` input left empty, a source line the target refuses, a report value the target cannot hold — answers like a check message: resolved for the reader's language, the action and the entities named by their translated labels, the translation key and its parameters beside the text. The authored `refuse:` message is a translation entry of the model too, so a language translates it like any check message; an empty required input is refused as the value of that one field, so the dialog marks it. An entity owned by another model is named by its default-language label. Specified by [proposal 0148](https://github.com/IntentFile/intent-specification/pull/242); reference implementation [eclipse-dirigible/dirigible#8677](https://github.com/eclipse-dirigible/dirigible/pull/8677).
 
+**A refusal names a record by its label.** Where a refusal of a create-from or of its undo names a record — the document a second run is refused over, a document already reversed and the reversal that reversed it, a document whose status its reversal does not accept, a source line the target refused, a source record a report-driven run reads a value from — it names it by its label: the field a reference to its entity is labelled by, a document's number (`function: DocumentTitle`) where the entity declares one. A record of an entity with no such field, or with that field empty, is named by its key. The sentences and their keys are unchanged; only the value naming the record is. Specified by [proposal 0252](https://github.com/IntentFile/intent-specification/pull/348).
+
 The rule belongs to the mirror form of `items:`. The computed form — `items` as a list of synthetic lines over the source record — has no source rows to select from and guards each line with its own `when` cell. An `items` block that declares no `where:` behaves exactly as it did.
 
 ### Consumed rows — `backLink:`
 
-Pass-through items are billed by a create-from: the billable expense lines of a project, its unbilled timesheet days, the materials a job consumed. Each row must reach the customer's invoice exactly once — but the mirror form never writes the rows it reads, so a second run selected them again, and a `billed eq false` rule had nobody to flip the flag. `backLink:` names a to-one of the items `from:` entity to the target, and each row that becomes a line is marked with the document it became a line of:
+Pass-through items are billed by a create-from: the billable expense lines of a project, its unbilled timesheet days, the materials a job consumed. Each row must reach the customer's invoice exactly once — but the mirror form never writes the rows it reads, so a second run selected them again, and a `billed eq false` rule had nobody to flip the flag. `backLink:` names a to-one of the items `from:` entity to the target, and each row that becomes a line is marked with the document it became a line of. The items `map:` also copies the row's key onto the line, so each line says which row it carries:
 
 ```yaml
 generates:
@@ -126,15 +128,15 @@ generates:
       where:
         - { field: billable, op: eq, value: true }
       backLink: BilledInvoice      # { name: BilledInvoice, kind: manyToOne, to: Invoice, whenTargetDeleted: nullify }
-      map: { name: description, amount: amount }
+      map: { name: description, amount: amount, ExpenseClaimItem: id }   # the row this line carries
 ```
 
 The mark is written in the same unit as the invoice and its lines, so a refused run leaves every row unmarked. A marked row is never selected again — it needs no `where:` condition of its own, and `refuse:` does not count it as unqualified — so a run that finds nothing left is refused like any run no row qualifies for, instead of creating an empty invoice. Two runs on the same source take turns.
 
-What deleting the generated document does to the marks is the relation's own [`whenTargetDeleted`](/spec/relations): `nullify` frees the rows for the next run, the default `restrict` refuses the delete while a row is marked. A document that is voided rather than deleted keeps its marks.
+A row stays consumed only while a line carries it. What deleting the generated document does to the marks is the relation's own [`whenTargetDeleted`](/spec/relations), and deleting one line does the same to the one row it carries: `nullify` frees the row for the next run, the default `restrict` refuses the delete while a row is marked. A `cascade` or `keep` mark is left to the document's delete. A document that is voided rather than deleted keeps its marks.
 
 ::: info Normative
-Every source row that becomes a target line MUST have its `backLink` relation set to the created target, in the same unit of work as the target and its lines; a refused generation MUST leave every row unmarked. A row whose `backLink` holds a value MUST NOT become a line and MUST NOT be counted as unqualified by `refuse`. A generation that finds no unmarked row satisfying `where` MUST be refused as a rule that qualifies no row is. Concurrent generations from the same source MUST NOT both select the same unmarked row. The mark MUST be written regardless of the row's user-facing immutability. A `backLink` that is not a non-composition `manyToOne` or `oneToOne` of the items `from` entity to the create-from's `to` entity in the model its `uses` names, and a `backLink` on items read from a report, MUST be reported as authoring errors.
+Every source row that becomes a target line MUST have its `backLink` relation set to the created target, in the same unit of work as the target and its lines; a refused generation MUST leave every row unmarked. A row whose `backLink` holds a value MUST NOT become a line and MUST NOT be counted as unqualified by `refuse`. A generation that finds no unmarked row satisfying `where` MUST be refused as a rule that qualifies no row is. Concurrent generations from the same source MUST NOT both select the same unmarked row. The mark MUST be written regardless of the row's user-facing immutability. When the items `from` entity belongs to the create-from's own model, deleting a line MUST apply the `backLink` relation's `whenTargetDeleted` to the row whose key the line carries, when that row is marked with the line's document, in the same unit of work as the delete: `nullify` MUST clear the mark, and `restrict` MUST refuse the delete. A `backLink` that is not a non-composition `manyToOne` or `oneToOne` of the items `from` entity to the create-from's `to` entity in the model its `uses` names, a `backLink` whose items `map` copies the key of an items `from` entity of the create-from's own model onto no line property, and a `backLink` on items read from a report, MUST be reported as authoring errors.
 :::
 
 ### Lines read from a report — `fromReport:` and `undo:`
@@ -195,7 +197,7 @@ generates:
 `parameters:` and `where:` read the report as in items mode. `map:` reads the report's columns, `defaults:` sets literals, and `backReference:` names the record's relation to the source - written on every record, never mapped. `undo: delete` adds an undo action on the source. A settled document nets to nothing - its closing debit and credit are equal - so `closingBalance ne 0` leaves it out, and the net columns carry each open one forward on the side it stands on.
 
 ::: info Normative
-`backReference` MUST name a to-one relation of the target to the source, MUST NOT be mapped, and every generated record MUST carry the source in it. The report MUST be run with the source record's values as in items mode; each qualifying row MUST become one record, its amounts written as the exact decimal their properties hold, or the run refused. The records of one run MUST be written as one unit, every refusal decided before the first is written, and a run in which no row qualifies MUST be refused. A run MUST be refused while any record of the target back-references the source; two concurrent runs for one source MUST NOT both succeed. `undo: delete` MUST delete, as one unit and through the target's own rules, exactly the records that back-reference the source, and MUST refuse when there is none. `fromReport` MUST NOT be combined with `items`, `prompt`, `link`, `sourceStatus`, an `event:` trigger, or a source or target owned by another model, and `undo: reverse` in rows mode MUST be reported as an authoring error.
+`backReference` MUST name a to-one relation of the target to the source, MUST NOT be mapped, and every generated record MUST carry the source in it. The report MUST be run with the source record's values as in items mode; each qualifying row MUST become one record, its amounts written as the exact decimal their properties hold, or the run refused. A refusal of a cell MUST name its column by the label the report shows for it, in the reader's language, never by the column's alias ([proposal 0253](https://github.com/IntentFile/intent-specification/pull/349)). The records of one run MUST be written as one unit, every refusal decided before the first is written, and a run in which no row qualifies MUST be refused. A run MUST be refused while any record of the target back-references the source; two concurrent runs for one source MUST NOT both succeed. `undo: delete` MUST delete, as one unit and through the target's own rules, exactly the records that back-reference the source, and MUST refuse when there is none. `fromReport` MUST NOT be combined with `items`, `prompt`, `link`, `sourceStatus`, an `event:` trigger, or a source or target owned by another model, and `undo: reverse` in rows mode MUST be reported as an authoring error.
 :::
 
 ### Recorded from the document it settles — `prompt:` and `link:`
@@ -227,9 +229,36 @@ generates:
 The target, its lines and the link row MUST be written as one unit: either all of them become durable or none does. The link row MUST be written through the link entity's own layer, so every rule that layer enforces holds for it, and a refusal of the link row MUST leave no target behind. Consumers of the target's creation MUST observe the link row: the target's creation event MUST NOT be delivered before the unit is durable.
 
 An input left empty whose entry declares `default:` MUST take the source property's value, wherever the action is invoked from; a required input with a default is satisfied by it.
+
+A prompt answer that is not of its field's type — text that is no number for a number field, a fraction for a whole number or a to-one's key, a value that is no ISO date for a date, an object or a list for any field — MUST be refused with a validation error naming that input, before anything is written.
 :::
 
 Without the shared unit the two writes race whatever reacts to the target. A [settlement](/spec/totals#settlements-payment-allocation) spreads a newly created payment over the payer's open invoices, oldest first: a payment recorded on the second invoice and allocated to it by a separate write lands on the first, and the allocation the clerk meant is then refused. Written as one unit, the settlement sees a payment with nothing left to allocate and leaves it where it was recorded.
+
+### The dialog says what the action does — `description:`, `submit:`, `help:`
+
+A create-from's dialog — the input form of its `prompt:`, or the plain confirmation of one without a prompt — shows the action's label and its inputs. It may also say what the action does, caption its run button and explain its inputs:
+
+```yaml
+generates:
+  - name: record-callback
+    from: Ticket
+    to: Callback
+    label: Record Callback
+    description: "Records that {Customer} was called back about ticket {number}. No e-mail is sent."
+    submit: Record
+    map: { Ticket: id }
+    prompt:
+      - { field: outcome, required: true, help: "What the customer said, in a sentence." }
+```
+
+- `description:` is one paragraph under the dialog's title, in the input form of a prompted create-from and in the confirmation of one without a prompt. It may name properties of the record the button was pressed on as `{property}`: a field, a to-one relation (shown by its target's display text), the name a `label:` generates, or a collection path the entity's `list:` shows.
+- `submit:` is the caption of the dialog's run button.
+- `help:` on a prompt entry is one line under that input's control.
+
+::: info Normative
+A `{property}` in `description` MUST name a property of the entity whose view shows the button, and MUST be reported as an authoring error when it names none, when the action has `scope: page`, and when the source is owned by another model. `description`, `submit` and a prompt entry's `help` MUST be reported as authoring errors on a create-from declaring `button: false`, and `help` MUST be reported on a transition's prompt entry. A conforming generator MUST show the description in both dialogs with each placeholder replaced by the record's value — a to-one by its target's display text, a property the record does not carry by nothing — and MUST show `submit` as the run button's caption and `help` under its input. Where the generator makes an action's label translatable, the three texts MUST be translatable the same way. The keys MUST NOT change the request the dialog sends or what the create-from writes, and a create-from declaring none of them MUST generate exactly as before.
+:::
 
 ### Event-driven creation — `event:`
 
@@ -340,10 +369,12 @@ generates:
 Retiring the invoice returns the proforma to APPROVED. That is a real transition of the proforma, announced on the source's transition channel like any other, so the ordinary trigger re-fires, the guard steps over the retired invoice, and the replacement is minted. The reissue is the **ordinary path**, not a second creation route with semantics of its own — and nothing new declares what "retired" means: it is the same classification the guard reads, asked from the other end.
 
 ::: info Normative
-`sourceStatusOnRetire` requires an `event` to re-fire and `sourceStatus`, of which it is the inverse, and must name a different status — a write that leaves the status where it stands is not a transition and announces nothing. It must be rejected on a rule triggered only by a button, which carries no guard, so nothing blocks a replacement and the button is already the reissue; on an appending rule, which likewise frees no slot; and wherever the target's retirement cannot be recognised: a target with no status relation, or a nomenclature with no `cancelled` or `void` classification. When a target of this rule becomes retired and the source still stands at `sourceStatus`, the source must be moved to `sourceStatusOnRetire` and that move announced on the source's transition channel; only the status may be written, and the retired target must be left exactly as it is. When the source stands anywhere else, nothing happens. The move is a transition, so where the source declares a lifecycle the edge from `sourceStatus` to it must be declared. A file that declares no `sourceStatusOnRetire` regenerates unchanged.
+`sourceStatusOnRetire` requires an `event` to re-fire and `sourceStatus`, of which it is the inverse, and must name a different status — a write that leaves the status where it stands is not a transition and announces nothing. It must be rejected on a rule triggered only by a button, which carries no guard, so nothing blocks a replacement and the button is already the reissue; on an appending rule, which likewise frees no slot; and wherever the target's retirement cannot be recognised: a target with no status relation, or a nomenclature with no `cancelled` or `void` classification. When a target of this rule becomes retired and the source still stands at `sourceStatus`, the source must be moved to `sourceStatusOnRetire` and that move announced on the source's transition channel; only the status may be written, and the retired target must be left exactly as it is. A target of this rule that is deleted must be treated as retired: the source must be moved under the same conditions, no other target of it still counting, in the same unit of work as the delete, and a delete that is refused must leave the source unchanged. When the source stands anywhere else, nothing happens. The move is a transition, so where the source declares a lifecycle the edge from `sourceStatus` to it must be declared. A file that declares no `sourceStatusOnRetire` regenerates unchanged.
 :::
 
 Two conditions make the reopen idempotent without a marker of its own. The source must still stand at `sourceStatus`, so a source that has travelled further down its own lifecycle is not dragged back. And no target of that source may still count — the at-most-once guard asked from this end. The second is the one that closes redelivery: delivery is at-least-once, so a retirement can arrive again after the replacement already exists, and by then the source is standing at `sourceStatus` once more. The reopen runs exactly when a creation would be allowed through.
+
+A deleted target returns the source as a retired one does: a draft deleted is the document that never existed, and `sourceStatusOnRetire` names where the source stood before it. Without it, neither a retirement nor a delete moves the source back.
 
 Whether a replacement follows immediately is decided by the trigger's own `when:`, not by the reopen — which only publishes the transition. Return the source to the status the trigger qualifies on and the reissue is immediate; return it to an earlier one (a draft, for correction) and it waits for a person to move it forward again.
 

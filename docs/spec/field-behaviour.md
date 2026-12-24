@@ -19,7 +19,7 @@ Part of the chapter [Entities & fields](/spec/entities).
 A value another record holds in any letter case is refused, as an exact repeat is. The stored value keeps the case it was written in; storing it lower-cased is `normalize: lower`, the explicit choice where the spelling does not matter. `unique: true` is the same as `unique: {}`.
 
 ::: info Normative
-`unique` MUST accept `true`, `false` or a mapping; a mapping MUST make the field unique, and `unique: true` MUST mean the same as an empty mapping. `ignoreCase: true` on a field that is not `string` or `text`, and an unknown key inside the mapping, MUST be reported as authoring errors. With `ignoreCase: true`, a conforming generator MUST refuse a write that gives the field a value another record holds when both are compared ignoring letter case and leading and trailing whitespace, with the refusal an exact repeat gets, on every write of the record through the generated application. It MUST store the value as written, and MUST NOT refuse a record whose stored value is exactly the value being written. A field without `ignoreCase` MUST generate byte-identical output.
+`unique` MUST accept `true`, `false` or a mapping; a mapping MUST make the field unique, and `unique: true` MUST mean the same as an empty mapping. `ignoreCase: true` on a field that is not `string` or `text`, and an unknown key inside the mapping, MUST be reported as authoring errors. With `ignoreCase: true`, a conforming generator MUST refuse a write that gives the field a value another record holds when both are compared ignoring letter case and leading and trailing whitespace, with the refusal an exact repeat gets, on every write of the record through the generated application. It MUST store the value as written, and MUST NOT refuse a record whose stored value is exactly the value being written. A field without `ignoreCase` MUST generate byte-identical output. On a `multilingual: true` entity the comparison MUST be made with the other records' stored values, never with their translations, so the answer does not depend on the language the writer reads in. The same holds for `checks: duplicate`, in its warning and in its refusal at a status gate.
 :::
 
 ## unique — a business key over more than one field
@@ -39,6 +39,9 @@ foreign-key column. The key is the combination of those columns - the declared o
 reads, and a conforming implementation is not required to give it any physical meaning. `message` is what a caller is told when a
 write collides; omitted, an implementation derives one from the names.
 
+A key may name a single to-one relation. It says that at most one row references each target - one
+shop per company: `unique: [{ fields: [Company], message: "This company already has a shop" }]`.
+
 ::: info Normative
 The key MUST be enforced by the data store, so that it holds for every writer — a form, an import,
 an arriving message, a scheduled creation — and not only for the ones that route through the
@@ -47,7 +50,8 @@ A colliding write MUST be reported as a conflict that a caller can distinguish f
 failure, carrying the authored `message` when one was given.
 Every name MUST resolve to a field or a to-one relation of the same entity; a to-many MUST be
 rejected, having no column on this side to constrain.
-A key naming a single field MUST be rejected, naming the field-level `unique` it duplicates.
+A key naming a single field MUST be rejected, naming the field-level `unique` it duplicates. A key
+naming a single to-one relation MUST be accepted, and constrains that relation's column alone.
 A name repeated within one key, and a key declared twice on one entity, MUST be rejected.
 An implementation is NOT required to add the constraint to a table that already exists.
 :::
@@ -145,6 +149,12 @@ A calculated action is part of the record a write would store, so the write's [c
 A generator MUST evaluate the create-time and update-time checks against the record with its calculated actions applied, as with its calculated expressions, in declaration order, an action taking precedence over an expression on the same slot; the submitted record MUST NOT be changed by that evaluation. An action MAY be invoked more than once for one write, and for a write that is then refused, so it MUST compute its value from the record and change nothing else: no write, no message, no number drawn from a series.
 :::
 
+An action that derives a field whatever the request carries does not hide the request's value from the checks. A value the request sends for such a field is judged as well, in the record it was sent for: a timesheet sent with project A and the customer of project B is refused by the `agree` on its customer, not stored with A's customer and answered as a success. A request that leaves the field out, or sends the derived value, is judged once; an update that sends the stored value back is judged on the derived value alone, because a form sends the whole record. A value no check refuses is replaced by the derived one.
+
+::: info Normative
+When a request carries a value of its own for a field a calculated action derives, a generator MUST also evaluate the refusing checks against the record as it will be stored with that value in place, and MUST refuse the write when one of them fails. On a create a value is the request's own when it is present and differs from the derived value; on an update when it is present and differs from both the derived value and the stored one. Numeric values MUST be compared by amount. A `readOnly` field's value in a request is never the request's own. A value no check refuses MUST be replaced by the derived value, and the calculated actions MUST NOT be invoked again for this evaluation.
+:::
+
 ### roundTo - an amount in its currency's minor units
 
 A money amount is stated in a currency, and a currency has its own number of decimals: none for a yen, two for a euro, three for a dinar. A column's `scale` is one number for every row, and an expression cannot read the currency, so a yen invoice line of 3 x 333.33 would store 999.99. `roundTo:` names where the record finds the digits:
@@ -167,6 +177,32 @@ The yen line stores 1000. A value the caller sends, a calculated value and a doc
 `roundTo:` is valid on a `decimal` field that is not the primary key. It is a path of to-one relations from the record ending in an integer field; a relation to another model may only be the last relation. The value is rounded half up to that many decimals, never to more than the field's `scale`, and to the `scale` when the path reaches no value (no currency chosen). A value with more decimals is rounded, not refused. Give a money column a `scale` at least the largest number of decimals any currency it holds has.
 :::
 
+### follows - a date that follows another date
+
+A term is a default a person may overrule: an invoice is due the customer's days after its date, unless this invoice was agreed otherwise. A calculated field cannot say that - a create-time one fills the date once and never follows a later change, an update-time one follows and makes the field read-only - and `dependsOn` copies a value, it does not add days to a date. `follows:` on a `date` field states the default as one function:
+
+```yaml
+- name: Customer
+  fields:
+    - { name: dueDays, type: integer }
+- name: Invoice
+  fields:
+    - { name: date, type: date }
+    - { name: due,  type: date, follows: "addDays(date, Customer.dueDays)" }
+  relations:
+    - { name: Customer, kind: manyToOne, to: Customer }
+```
+
+The first operand is a date field of the same entity. The second is the days: an integer field of the entity (`addDays(sentOn, graceDays)`), or an integer field of the record one of its to-one relations points at. Names are written as declared.
+
+- **In the form**, the due date appears as soon as the date and the customer are known and moves when either changes, before the save. Once the user enters a due date of their own it stays; emptying the field makes it follow again. A stored record whose due date equals the computed one still follows, any other date is the user's.
+- **On a write**, the field is filled only when it arrives empty: a create that leaves it out stores the computed date, and a date that is sent is stored as sent. An update that leaves the field out keeps the stored date, and computes one only for a record that holds none.
+- **A missing input** - no date, no customer, a customer without days - leaves the field as it is.
+
+::: info Normative
+`follows:` is valid on a `date` field, as `addDays(<date field>, <days>)`: the first operand another `date` field of the same entity, the second an integer field of the entity or `<to-one relation>.<integer field>`. Any other expression, an operand of another type, and `follows:` on the primary key, on a generated field, or beside `readOnly`, `aggregate`, a calculated expression or action, `dependsOn`, `defaultValue`, `stampOn` or `fixedAfterCreate` are authoring errors. A write MUST store the date plus the days when the field arrives empty and both inputs have a value, MUST NOT replace a date the caller sent, and on an update that leaves the field out MUST keep the stored date. The write's checks read the completed record. A generated form that edits the field MUST recompute it when an input changes while it is empty or holds the date the form last computed, and MUST NOT change it once it holds another date.
+:::
+
 ## Document numbering
 
 `number:` turns a string field into a platform-numbered document field. The platform owns a **gap-free sequence per series** and stamps the field automatically - no hand-written number generator. The intent declares only a **reference to a series** - never how the number looks.
@@ -185,8 +221,12 @@ The yen line stores 1000. A value the caller sends, a calculated value and a doc
 ```
 
 - **`series`** (mandatory) — the sequence identity. Give several document types the **same series** to share one running number (a sales invoice, a credit note and a debit note drawing from one legal range).
-- **`per`** (optional) — a to-one relation of the entity whose value **partitions** the series: each partition value owns its sequence, prefix and width. The canonical use is `per: Company` — two legal entities in one deployment each owe their own sequential range and must never share a counter. Identical numbers across partitions are correct (a number must be unique within a company's book, not across companies). The partition selects which sequence to draw from; its value never appears in the number. A status relation cannot partition a series.
+- **`per`** (optional) — the name of a to-one relation of the entity whose value **partitions** the series, or a **list** of them (`per: [CashDesk, Kind]`): each distinct combination of values owns its sequence, prefix and width. The canonical use is `per: Company` — two legal entities in one deployment each owe their own sequential range and must never share a counter; `per: [CashDesk, Kind]` keeps one range per cash desk and kind of order. A single name is the one-element list. The values select which sequence to draw from; they never appear in the number. A status relation cannot partition a series, and a relation is listed once. The number is unique within its partition: the key is every listed relation followed by the number.
 - **`stampOn`** — `create` stamps the real number on insert; `issue` puts a placeholder on the field at create and stamps the real number when the process reaches the wired step, or when a transition declaring [`stamp: number`](/spec/transitions-and-postings#stamp-the-transition-issues-the-document-number) moves the record. Stamping is **idempotent** - re-issuing after an amend keeps the same number.
+
+A series partitioned a different way until now keeps its numbers: **a partition new to the series continues from the next free number of its own rows** — the highest sequence already stored for that combination of values (the digits after the series prefix; a placeholder or a number of another prefix does not count) plus one — instead of starting from the series' initial counter. Re-partitioning `per: CashDesk` to `per: [CashDesk, Kind]` therefore leaves every issued number as it is, and a desk whose receipts hold 1 and 3 and whose one payment holds 2 numbers its next receipt 4 and its next payment 3. A partition that holds no numbers starts from the series' initial counter, as before.
+
+A series partitioned by several relations declares one partition source per relation, in the order of `per:`, as a list: `"partitions": [{"table": "CASH_DESK", "key": "DESK_ID", "label": "DESK_NAME"}, {"table": "ORDER_KIND", "key": "KIND_ID", "label": "KIND_NAME"}]`. The settings surface labels a partition by the relations' labels joined with ` / ` ("Main desk / Cash receipt order").
 
 ### The series is configuration, not model
 
@@ -280,6 +320,7 @@ on:
   share:
     when: "status == ISSUED"      # required - only a record in this state can get a link
     copy: SalesInvoiceCopy        # required - the function: Snapshot child whose stored file is served
+    serves: created               # optional - created (the default) or latest
     roles: [SalesInvoiceShare]    # required - who may create and revoke links; [] admits nobody
     expiresAfterDays: 0           # optional - 0 (the default) = permanent
     expiry:                       # optional - the first entry the record meets sets the life
@@ -290,6 +331,7 @@ on:
 | --- | --- |
 | `when` | required - a record condition (`<property> ==\|!= <literal>`, a status by its seeded name); only a record in this state can have a link |
 | `copy` | required - the [`function: Snapshot`](#attachments-and-snapshots) composition child of this entity whose stored file a link serves |
+| `serves` | optional - which stored copy a link serves: `created`, the default, the copy that was the newest when the link was created; `latest`, the record's newest stored copy whenever the link is opened - see *Which copy* below |
 | `roles` | required - the roles, declared under [`permissions`](/spec/roles-and-tools#permissions), that may create and revoke links; an empty list admits nobody, the administrator included |
 | `expiresAfterDays` | optional - the life of a new link in whole days, 0 to 3650; 0, the default, is permanent |
 | `expiry` | optional - a list of `{ when, days }`: a link created while the record meets an entry's `when` lives that entry's `days` (the first that holds); `expiresAfterDays` otherwise - see *Life by record* below |
@@ -304,6 +346,13 @@ over the record's own field or to-one, or one hop away over a to-one relation - 
 customer's kind, whose target may belong to another model (a nomenclature seeded there is named by
 its numeric id). The life is fixed when the link is created and stays with the link.
 
+**Which copy.** An invoice is issued once, and its link serves what was issued. A knowledge-base
+article, a procedure or a price list is revised and published again under the same number, and its
+readers hold a link they expect to read the current text through. `serves: latest` makes a link follow
+its record: each open serves the newest copy the record has stored, so a re-publish reaches every link
+already handed out. The link still serves a stored copy only, never the live record, so a revision in
+progress is not readable until its copy is stored.
+
 Sharing is declared, never configured. The entities whose documents an anonymous reader may ever
 receive are exactly those that carry a `share:` block, so the question is answered by reading the
 intent; an entity without the block has no links and no way to get one.
@@ -315,8 +364,9 @@ intent; an entity without the block has no links and no way to get one.
 - **A link serves one stored file, fixed when the link is created**: the record's newest copy at
   that moment. Opening it serves that file and nothing else - never the live record, a new render,
   another file or a listing. What the reader sees is what was issued; a copy minted later, after
-  an amendment, is reached only through a new link. A stored PDF is displayed inline; a stored
-  file of any other type is sent as a download.
+  an amendment, is reached only through a new link - unless the entity declares `serves: latest`,
+  and then every open serves the record's newest stored copy. A stored PDF is displayed inline; a
+  stored file of any other type is sent as a download.
 - **A token that does not answer** - unknown, expired, revoked, created in another tenant - gets
   one and the same not-found answer.
 - **A link can be revoked** at once, and may expire `expiresAfterDays` after it was created.
@@ -344,7 +394,8 @@ be rejected when the model is read. `when` MUST be a record condition that guard
 relation of the declaring entity. `copy` MUST name an entity of the same model that declares
 `function: Snapshot` and is a composition child of the declaring entity, and the declaring entity
 MUST be a printable document; any other `copy` MUST be rejected. Every entry of `roles` MUST be a
-role declared under `permissions`. `expiresAfterDays`, when present, MUST be a whole number from 0
+role declared under `permissions`. `serves`, when present, MUST be `created` or `latest`; omitted,
+it is `created`. `expiresAfterDays`, when present, MUST be a whole number from 0
 to 3650; omitted, it is 0. `expiry`, when present, MUST follow *Life by record*. `share:` on an entity that carries a `personal: true` relation, or whose
 composition ancestor carries one, MUST be rejected.
 
@@ -363,10 +414,13 @@ random source, independent of every identifier of the record. Only a hash of the
 stored, and the link MUST be disclosed once, in the answer that creates it.
 
 **Opening a link.** A link is opened at an unauthenticated URL carrying the token. The file a link
-serves MUST be fixed when the link is created and MUST be an immutable stored copy - the record's
-newest `copy` entry at that moment; a copy minted later is served only through a new link. The
-answer MUST be that file and nothing else - never the live record, a new render, another file or a
-listing. A PDF SHOULD be displayed inline, and a stored file of any other type SHOULD be sent as a
+serves MUST be an immutable stored copy of the link's own record. Under `serves: created`, or
+without `serves`, it MUST be fixed when the link is created - the record's newest `copy` entry at
+that moment; a copy minted later is served only through a new link. Under `serves: latest` it MUST
+be the record's newest stored `copy` entry at the moment of each open, read only after the record
+was found in its `when` state; a record without one MUST receive the not-found answer. The answer
+MUST be that file and nothing else - never the live record, a new render, another record's file or
+a listing. A PDF SHOULD be displayed inline, and a stored file of any other type SHOULD be sent as a
 download. A token MUST resolve only within the tenant its link was
 created in. A token that is unknown, expired, revoked, presented in another tenant, or whose file no
 longer exists MUST receive one and the same not-found answer, indistinguishable between those cases.

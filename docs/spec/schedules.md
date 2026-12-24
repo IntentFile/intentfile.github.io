@@ -9,7 +9,7 @@ Part of the chapter [Declarative glue](/spec/glue).
 
 ## schedules
 
-Cron reminders / cleanups — query an entity and act per matching row. Exactly one of `notify` or `generate` per row.
+Cron reminders / cleanups — query an entity and act per matching row: `notify`, `generate`, or a hand-written [`delegate`](#delegate-a-clock-for-hand-written-code).
 
 ```yaml
 schedules:
@@ -24,6 +24,46 @@ schedules:
       body: "This order is stale."
       # the full notify block applies here: attach: print for the row's document, forEach to fan out
 ```
+
+### Bounding a tick — `batch`
+
+A schedule's tick handles every row its `where` selects. When that selection grows with the data - a
+dunning run, recurring documents, a reminder per open document - one tick grows with it, and holds
+the scheduler for its whole length. `batch:` bounds the tick:
+
+```yaml
+schedules:
+  - name: overdue-reminders
+    cron: "0 0 8 ? * MON"
+    entity: Invoice
+    batch: 200                       # at most 200 rows a tick
+    where:
+      - { field: dueDate, op: lt, value: CURRENT_DATE }
+    generate:
+      to: Reminder
+      unique: [Invoice, Level]       # a row met again is a no-op
+      map: { Invoice: id }
+    notify: { to: "{customer.email}", subject: "Reminder for invoice {number}", attach: print }
+```
+
+A tick handles at most `batch` rows of the selection, in ascending order of the source's key. A tick
+that handled a full batch is followed, about a minute later and in the same tenant, by a tick that
+handles the next batch after the last key the previous one handled, and so on until a tick selects
+fewer rows than `batch`. The rows a pass has handled are still selected (an overdue invoice is still
+overdue), which is why a following tick continues after a key rather than selecting the first batch
+again. A tick started by the schedule's `cron` always begins a new pass at the first key, so a schedule
+that declares `batch:` SHOULD declare a `generate.unique:` key, which makes a row met again a no-op.
+
+::: info Normative
+`batch` MUST be a positive integer and MUST be refused on a schedule with a `delegate`, which owns
+its own iteration. A conforming generator MUST handle at most `batch` rows in one tick, selected in
+ascending order of the source's key, and MUST continue an unfinished pass with following ticks that
+select after the last key handled, until a tick selects fewer than `batch` rows; a tick of one
+tenant MUST NOT overlap another tick of the same schedule in that tenant. It MUST keep the position
+of a pass durably, per schedule and tenant, so that a restart resumes the pass after the last key
+handled and every instance of the application continues the same pass; two instances MUST NOT
+handle the same batch of one pass. A schedule without `batch` MUST behave as before.
+:::
 
 ### A `where` value relative to now — the staleness sweep
 
@@ -149,3 +189,31 @@ schedules:
 
 - A cross-model source supports the **`generate`** action only. `notify` needs the source's relation metadata, which only a local entity carries, and is rejected.
 - Validation splits the same way relations do: that `model:` names a declared `uses:` alias is checked when the intent is parsed; the source entity's existence and every `where` / `map` / `match` field reference are checked when the model is generated, against the owner model. An unresolvable owner or a mistyped field drops that schedule with a warning — never generated code that cannot compile.
+
+### delegate — a clock for hand-written code
+
+Some work on a clock is neither a message nor a record: a sweep that reads another system and writes what it found, a poll. The schedule still declares the clock — and, when the work is per record, which records — and hands the work to a hand-written handler named by `delegate`, the same kind of handler a [service task's `delegate`](/spec/processes#service-tasks) names:
+
+```yaml
+schedules:
+  - name: reviewStateSweep
+    cron: "@config:REVIEW_SWEEP_CRON"              # the deployment's cron, read when the job is registered
+    entity: PurchaseRequest
+    where:
+      - { field: status, op: eq, value: WAITING }
+    delegate: custom.requests.ReviewStateSweep     # called once per matching row
+
+  - name: exchangeRatePoll
+    cron: "0 0 6 * * ?"
+    delegate: custom.rates.ExchangeRatePoll        # no entity: called once per firing
+```
+
+With an `entity` the handler is called once for every row the schedule selects — by the same `where` conditions and moments, and through the same `model:` alias for a cross-model source, as a `notify` or `generate` schedule. Without an `entity` it is called once per firing. A row the handler fails on is logged with its key and the tick goes on with the next row; the handler decides what commits together.
+
+The `cron` of **any** schedule may be `@config:KEY`, as a notify recipient may: how often a sweep runs is usually the deployment's decision, not the model's.
+
+::: info Normative
+A `delegate` MUST be a qualified name, and it MUST be the schedule's only action: a conforming generator MUST reject it combined with `notify`, `generate` or `escalate`, and MUST reject `where` on a schedule without `entity`. With an `entity`, the generated job MUST hand each selected row to the handler in its own attempt: a row the handler fails on MUST be logged with the row's key and counted, and MUST NOT stop the rows after it; the tick MUST report the rows handled and the rows that failed. Without an `entity`, the handler MUST be called exactly once per firing. The job MUST NOT open a unit of work around a call. A generator that scaffolds a missing handler MUST write it at most once and never overwrite it.
+
+A `cron` beginning with `@config:` names a configuration key, which MUST be read when the job is registered and used as the deployment wrote it — neither translated nor validated at generation. An empty key MUST be rejected at generation; a key that is unset when the job is registered MUST leave the job unscheduled and MUST be reported naming the key.
+:::

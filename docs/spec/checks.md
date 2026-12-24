@@ -29,10 +29,10 @@ Row-level and document-level validations, enforced on write / on a status transi
 
 `exactlyOne` and `compare` run on every user write, and so does a `requiredWhen` that names no status; `itemsMin` / `itemsSumEqual` are gated on a status transition, so drafting stays unconstrained and a failing transition aborts with the message.
 
-A refusal reaches the person in their own language. The authored messages are seeded into the default-language translation catalog. So are the refusals the generated application makes on its own: a required value left out, a value longer than its `length`, a value off its `pattern`, and a value repeating a `unique: true` field. Those name the field and the entity by their translated labels (`A Unit of Measure with this 'SAP Code' already exists`). A refusal about one field of the record also names that field beside the message, so the form marks the field it is about, whatever language the message is in. That covers those four and a check whose `field:` is a field of the record itself, such as a `compare` or a `requiredWhen`. A check about no single field, or about a field of a related record, is shown as a message on its own.
+A refusal reaches the person in their own language. The authored messages are seeded into the default-language translation catalog. So are the refusals the generated application makes on its own: a required value left out, a value longer than its `length`, a value off its `pattern`, a value repeating a `unique: true` field, and a to-one naming a record that does not exist (`<label> <id> does not exist`). Those name the field and the entity by their translated labels (`A Unit of Measure with this 'SAP Code' already exists`). A refusal about one field of the record also names that field beside the message, so the form marks the field it is about, whatever language the message is in. That covers those five and a check whose `field:` is a field of the record itself, such as a `compare` or a `requiredWhen`. A check about no single field, or about a field of a related record, is shown as a message on its own.
 
 ::: info Normative
-A conforming generator MUST seed the default-language catalog with the refusals it makes on its own - a required value left out, a value longer than its `length`, a value off its `pattern`, a value repeating a `unique: true` field - and MUST deliver them in the reader's language, naming the field and the entity by their translated labels. A refusal about one field of the record - one of those, or a check whose `field:` is a field of the record itself - MUST name that field in a structured form beside the message, so that a client can mark the field without reading it out of the message.
+A conforming generator MUST seed the default-language catalog with the refusals it makes on its own - a required value left out, a value longer than its `length`, a value off its `pattern`, a value repeating a `unique: true` field, a to-one naming a record that does not exist - and MUST deliver them in the reader's language, naming the field and the entity by their translated labels. A refusal about one field of the record - one of those, or a check whose `field:` is a field of the record itself - MUST name that field in a structured form beside the message, so that a client can mark the field without reading it out of the message.
 :::
 
 ### kind: compare — two values of one row
@@ -87,6 +87,8 @@ A check's `message:` is not the only sentence a generated application refuses a 
 
 ::: info Normative
 A refusal names an entity, an action and a property by its catalog label, and a status by the label of its row in the reader's language - translated when the status entity is `multilingual`. A refusal about one property carries that property as its field. A transition's and a create-from's refusal carry the same message, key, parameters and field as every other refusal. An authored roll-up `message:` is a catalog entry whose `{capacity}`, `{sum}`, `{requested}` and `{remaining}` are placeholders filled after translation.
+
+An `agree` check that refuses a change of the agreed property on a related record does so with its own catalog entry, in the reader's language, carrying that property as its field - whether the related record belongs to this model or to another one. A transition refused by its `when:` guard names the transition and the record, and never shows the guard's expression; an implementation may log it. A booking whose start another row already holds is refused as a conflict carrying the start field.
 :::
 
 A sentence shared by every model is resolved from the application's catalog in the reader's language, then from the translation the runtime ships, then from its default text - so an application with no catalog of the reader's language still refuses in that language when the runtime ships it.
@@ -166,6 +168,22 @@ Some moves must wait for the rows of another entity. A month must not be closed 
 - `{count}` in the message is the number of rows that refuse the move. A row in another status, or dated outside the window, does not block it.
 - `model` may name a model the file does not use - typically one that uses this model, so it cannot be used back. Its rows are found by name when the check runs, and a model that is not deployed has none. Its statuses are written as numeric ids.
 - A matching row created at the same moment as the move is either counted or stored after the move.
+- `having` refuses the move only while an aggregate of the matching rows holds. Each term is `count(*)` or `sum(<property>)` compared with a number, with `op` one of `==`, `!=`, `>=`, `<=`, `>`, `<`. `having` is one term or a list, and every term must hold. A store that ever received goods has stock movements, so "no movement exists" is the wrong rule; "they do not sum to zero" is the right one:
+
+```yaml
+- name: Store
+  checks:
+    # the inventory model uses this one, so it is named by model
+    - { kind: notExists, model: inventory, entity: StockMovement, match: { Store: id },
+        having: ["sum(quantity) != 0"], status: CLOSED,
+        message: "The store still holds stock - move or adjust it out before closing" }
+```
+
+With no matching row the move is accepted. `sum` takes a number property, and a sum over rows with no value is zero. The aggregate is computed by the data store, never by reading the rows.
+
+::: info Normative
+With `having`, the move MUST be refused only when at least one row matches and every `having` term holds over all the matching rows. The aggregate MUST be computed in the data store. Each of the following MUST be reported as an authoring error: `having` on a check of another kind; an empty `having`; a term that is not `count(*)` or `sum(<property>)` compared with a number; and, for a target of the file's own model, a `sum` of a property the target does not declare as a field or that is not a number.
+:::
 
 ### severity: warn — warn and confirm instead of refuse
 
@@ -182,11 +200,53 @@ Every other check refuses the write. Some rules are not refusals: a second custo
     - { kind: itemsCompare, field: price, op: gt, value: 0, message: "{count} line(s) at price zero" }
 ```
 
-- `severity: warn` softens an ungated row-level check (`compare`, `requiredWhen`, `forbidWhen`, `exactlyOne`, `agree`). A check with a `status` gate runs inside a workflow transition, where nobody can answer a question, so the two are refused together.
+- `severity: warn` softens an ungated row-level check (`compare`, `requiredWhen`, `forbidWhen`, `exactlyOne`, `agree`). A check with a `status` gate runs inside a workflow transition, where nobody can answer a question, so the two are refused together — except at the status a create-from writes, [below](#severity-warn-with-a-status-gate-asked-by-a-create-from).
 - `duplicate` — another record already carries the same `fields` (own fields or to-one relations). A `string` or `text` field is compared **ignoring case and surrounding spaces**, so "ACME Ltd" is asked about when "Acme Ltd " exists: the rule is the same name typed again, which rarely matches byte for byte, and a false positive only costs a confirmation. A to-one and a number compare exactly. `{match}` in the message is the existing record's label (its `name`, else its identifier), so the warning says which record it collides with. An update is asked only when it changes one of the `fields`, compared the same way, so a duplicate confirmed once is not asked again on every later save of the record. Always a warning; the hard version is `unique:`.
 - `itemsCompare` — on the document: every item's `field` compared with `op` to the `value` literal. `{count}` in the message is the number of lines that break it. Always a warning; the hard version is a `compare` on the items entity.
 
 A warning is enforced where the record is written, not only in a form: an unconfirmed write is answered with the list of warnings (each a stable code and its message) and nothing is written; the same write repeated with the codes it confirms goes through. A confirmation covers only the codes it names. A process step or a scheduled job writes on nobody's behalf and is never stopped by a warning.
+
+### severity: warn with a status gate — asked by a create-from
+
+A rule about the moment a [create-from](/spec/generates#generates-create-from) runs is not a rule about a save. "Generate invoice" on a project month whose period has not ended is legitimate — the company decides when it invoices — but the person should be told first. A warning gated on the status the create-from moves its source to is asked of the person who invokes it, before anything is created:
+
+```yaml
+entities:
+  - name: ProjectMonth
+    checks:
+      - { kind: compare, field: periodEnd, op: lt, value: CURRENT_DATE, status: INVOICED, severity: warn,
+          message: "This month has not ended yet - invoice it anyway?" }
+
+generates:
+  - name: generate-invoice
+    from: ProjectMonth
+    to: Invoice
+    forEntity: ProjectMonth
+    sourceStatus: INVOICED      # the gate of the warning above
+    map: { Month: id }
+```
+
+- An invocation on a source that raises the warning is answered with the list of warnings (each a stable code and its message) and creates nothing: no target, no status move, no document number. The same invocation confirming those codes runs; the create-from's button asks the person as a save does and repeats the invocation.
+- The create-from's own refusals (`fromStatus`, `when`, a required `prompt` input) are decided first, so an invocation that would be refused is not asked. A source that raises no warning is never asked.
+- The kinds are `compare` (against a literal or another field of the same record), `requiredWhen` and `forbidWhen`.
+- The gate must be the `sourceStatus` of a create-from of the same model, from the entity declaring the check, that contributes a button. Any other gate is an authoring error: nothing would ever ask the warning.
+- It is asked on that invocation only — not when the record is saved, and not by a transition, a process step or an event-driven create-from writing the same status, which are not stopped. A gated check that does not declare `severity: warn` refuses the move as before.
+
+::: info Normative
+`severity: warn` MUST be accepted together with a `status:` gate on `compare`, `requiredWhen` and `forbidWhen` when the gate is the `sourceStatus` of a create-from of the same model whose `from` is the entity declaring the check and which contributes a button, and MUST be rejected with every other gate. A conforming generator MUST evaluate such warnings on the source record when that create-from is invoked by a user, after the invocation's refusals and before anything is created, MUST answer an invocation that raises one or more unconfirmed warnings with the full list, creating nothing, moving no status and drawing no document number, and MUST run the same invocation when the caller confirms those warnings. A gated warning MUST NOT be asked on a save of the record, and MUST NOT stop a status move made by anything other than that invocation.
+:::
+
+A warning's code is the name the caller confirms it by. A check that declares an `id` gives its warning that name: the code is `<Entity>_<id>` (`Customer_highDiscount`), the last segment of the message's translation key, and it survives any edit of the entity's `checks:` list. A check without an `id` is named by its kind and position, which an added, removed or moved check changes - so a warning that an integration or a test confirms by code declares an `id`.
+
+::: info Normative
+The code of a warning whose check declares an `id` MUST be `<Entity>_<id>`, and MUST NOT depend on the position of the check among the entity's checks. The code of a warning whose check declares no `id` MUST be derived from the entity, the check's kind and its position, and MUST NOT be of the form `<Entity>_<id>`. A warning MUST be confirmed only by its own code: a conforming generator MUST NOT accept a positional code for a check that declares an `id`. A check without an `id` that stays in a model generated without an optional dependency MUST keep the code it has when nothing is left out.
+:::
+
+A check's message is translated, and its warning confirmed, under a name that stays with the check when the entity's other checks are added, removed or reordered: its `id:` if it has one, else what it is about - its kind and the field, relations or entity it names. Only a check that names nothing (a condition alone, an item count), or that is about the same thing as another check of the entity, is named by its position; give such a check an `id:` once its message is translated or its warning confirmed by code.
+
+::: info Normative
+A check's message MUST be translatable under a name that stays with the check when the entity's other checks are added, removed or reordered: its `id:` where it declares one, else a name derived from what it is about wherever that singles it out among the entity's checks. Only a check that names nothing, or that is about the same thing as another check of the entity, MAY be named by its position. A warning's code MUST be derived from that name.
+:::
 
 ### duplicate with a status gate — refused at the move into a status
 
@@ -207,6 +267,26 @@ A `duplicate` with a `status:` gate is not a warning: it refuses the move into t
 - `among` is required with the gate, and names statuses of the record's own nomenclature. There is no default: a record in a status it leaves out (a cancelled bill, a draft) never refuses anything.
 - `severity: warn` is rejected with the gate (nobody can confirm a warning at a transition); `severity: error` is optional.
 - Two such moves at the same time cannot both pass.
+
+### duplicate with except — a shared placeholder repeats nothing
+
+A `duplicate` over one text field may list the values that repeat nothing. A VAT number is free text, and the customers who have none are all entered with the same stand-in, because the register they are reported in needs a number on every row: "a customer with this VAT number already exists" must be asked for a real number and never for the placeholder.
+
+```yaml
+- name: Customer
+  checks:
+    - { kind: duplicate, fields: [vatNumber], except: ['999999999999999'],
+        message: "A customer with this VAT number already exists: {match}" }
+```
+
+- A record whose value is one of `except` is treated as a record whose value is absent: it raises no warning however many records share the value, and a `duplicate` with a `status` gate never refuses it. Every other value is compared as before.
+- A value is recognised the way the check compares values: ignoring case and surrounding spaces.
+- `except` is taken by a `duplicate` over exactly one field, of a text type. Each entry is quoted text — a bare `999999999999999` is a number, no longer the text a person types, and is rejected; so are an empty list and a blank entry.
+- `except` on any other check kind is rejected, and so is `when` on a `duplicate`: a condition compares a value exactly, while a `duplicate` folds case and spaces.
+
+::: info Normative
+`except` MUST be accepted on a `duplicate` whose `fields` names exactly one field of a text type, as a non-empty list of quoted text values, and MUST be rejected on a `duplicate` over several fields or over a field that is not text, when empty, when an entry is blank or is not text, and on every other check kind. A record whose value of that field equals an entry of `except` — compared ignoring letter case and surrounding white space — MUST be treated as a record whose value is absent: it MUST NOT raise the warning, and MUST NOT be refused by a `duplicate` that declares `status:`. Every other value MUST be compared as without `except`. `when` MUST be rejected on a `duplicate`.
+:::
 
 ### kind: guard — a precondition over an aggregate
 
@@ -247,5 +327,13 @@ One outcome would have fitted exactly one real rule. Negative stock wants the wr
 The total is recomputed from the guarded entity's own rows for the incoming record's key-tuple - excluding the record being updated - rather than read from the materialised aggregate, so the decision cannot race the aggregate's maintenance. The guarded entity must be the aggregate's own source.
 
 A record with any of the aggregate's grouping keys unset **is not guarded at all**. It belongs to no key-tuple - the aggregate itself ignores such a row, and materialises no target row for it - so it contributes to no total and can breach no minimum: the write proceeds, nothing is refused, a `marker` reads as holding and a `setStatus` is not written. This is the guard's half of a rule the aggregate already states, and it keeps the two a pair of computations of the same total rather than of two different ones. A grouping key that must always be there is declared `required`, which is the better statement where it is true.
+
+#### A record leaving its key-tuple
+
+A blocking guard holds for the record that LEAVES a key-tuple as well as for the one that enters it: a receipt deleted after the stock it brought was issued, or re-pointed to another item, would take the item it leaves below `minimum` as surely as an over-issue would. Only a removal that moves the total towards the breach is refused - a positive value taken out; taking out a negative one (an issue) raises the total and always goes through. A record deleted together with a record that owns it is held to the same rule, unless that record is the target of one of the aggregate's grouping keys: the whole tuple goes with it.
+
+::: info Normative
+A guard with `outcome: block` MUST also hold for a record that leaves its key-tuple - deleted, deleted together with a record that owns it, or updated into another one: when the record's own value is positive and the total of the rows left in the tuple it leaves is below `minimum`, the delete or the update MUST be refused with `message`, and MUST write nothing. A removal whose value is zero or negative MUST NOT be refused. A record deleted together with the target of one of the aggregate's grouping keys MUST NOT be refused. A guard with `outcome: task` or `outcome: reject` is not applied to a removal.
+:::
 
 `outcome: task` stamps a flag; it does not create or route to a task. A workflow [decision](/spec/processes#decision-steps) reads the marker and routes the record - the two constructs compose, and the guard is the part that computes.
