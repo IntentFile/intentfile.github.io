@@ -110,6 +110,21 @@ For a to-one relation declaring `init: { from: <a>, valueFrom: <b> }`, a conform
 
   Fields only, and `valueFrom` is required (there is no option list to `filterBy`). The copy happens when a NEW line is opened; an existing line is never re-copied, so a later change to the header leaves already-entered lines untouched.
 
+- **Several triggers** (relation only): `dependsOn` may be a list of the mappings above. Each trigger that holds a value narrows the picker, an empty one does not, so a City picker can follow the Region when one is picked and the Country otherwise:
+
+```yaml
+- name: City
+  kind: manyToOne
+  to: City
+  dependsOn:
+    - { relation: Country, filterBy: Country }
+    - { relation: Region, filterBy: Region }
+```
+
+::: info Normative
+For a to-one relation whose `dependsOn` is a list, a conforming generator must offer in its picker the target rows that meet one condition per trigger holding a value - the target's `filterBy` equal to the trigger record's `valueFrom` - all of them together, and no condition for a trigger that is empty; with no trigger holding a value it must offer the rows it offers without `dependsOn`. A change of a trigger must narrow the offer again. Each entry must be validated as the one-trigger form is. A list on a field, an empty list and a trigger named twice are authoring errors. A model whose `dependsOn` mappings are all single must generate as before.
+:::
+
 - **`where`** filters the dropdown to options matching a static condition.
 - **`show`** also labels the dropdown when the target has no `name` field and no `label:`: the first `show:` entry that is a field of the target is the text each option reads as - in the option list, the held value, a list column and a filter - instead of the target's key. A target that has a name is labelled by it, as before; an entry that is no field of the target is skipped.
 

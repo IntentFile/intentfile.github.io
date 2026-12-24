@@ -23,7 +23,7 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [`format`](/spec/entities#format-a-named-input-format) | a named input format: `email`, `iban` (the shape and the ISO 7064 check digits), or `url` (an http(s) address, shown as a link) |
 | [`single`](/spec/entities#fields) | a boolean at most one row holds, fleet-wide or `per` a to-one; `required: true` keeps a holder on every scope that has rows |
 | [`defaultValue`](/spec/entities#defaultvalue-field-defaults) | a field default: column default, satisfies `required`, and seeds a new row in the UI |
-| [`dependsOn`](/spec/relations) | link a dropdown to another, copy a value from the referenced record, or default a line from the open document header |
+| [`dependsOn`](/spec/relations) | link a dropdown to another (or to several - each one picked narrows it), copy a value from the referenced record, or default a line from the open document header |
 | [`follows` (relation)](/spec/relations#a-to-one-that-follows-a-lookup-follows) | a to-one follows a lookup by a typed value (longest prefix, equal field, or another to-one's target) until the user picks one; `{ of, otherwise }` names the record taken when nothing matches, and beside `readOnly: true` it is derived on every write |
 | [`inlineCreate`](/spec/relations#relation-attributes) | `false` keeps a to-one picker to existing rows - no create-from-the-picker |
 | [`function`](/spec/entities#function-the-presentation-role) | an explicit presentation role (Document, Setting, ...) |
@@ -176,6 +176,8 @@ entities:
 - { name: Parent,  kind: manyToOne, to: Account, follows: "longestPrefix(number)" }       # follows a lookup until the user picks one
 - { name: Class,   kind: manyToOne, to: SettlementClass, follows: { of: Parent.Class, otherwise: None } }   # else the seeded row None
 - { name: Category, kind: manyToOne, to: Category, readOnly: true, follows: "lookup(id, substring(number, 1, 1))" }   # derived on every write
+
+- { name: Town,    kind: manyToOne, to: City, dependsOn: [{ relation: Country, filterBy: Country }, { relation: Region, filterBy: Region }] }   # each trigger picked narrows it
 - { name: Product, kind: manyToOne, to: Product, where: { Type: 1 } }
 - { name: Customer, kind: manyToOne, to: Customer, pickable: { when: [registrationNumber != null, address != null], message: "Registration data incomplete" } }
 - { name: tags,    kind: manyToMany, to: Tag, through: OrderTag }   # link entity, named
