@@ -99,6 +99,7 @@ tools:
   - name: top_customers
     description: The customers worth a call this week.
     endpoint: custom.tools.TopCustomers
+    roles: [Sales]
 ```
 
 | Key | Meaning |
@@ -116,6 +117,7 @@ tools:
 | `by` | on a `search` - the fields and to-one relations a caller may narrow the records by, each an optional exact-match argument |
 | `text` | on a `search` - the `string` / `text` fields a caller's `query` argument is looked for in, whatever its letter case |
 | `fields` | on a `read` or a `search` - the fields and to-one relations a record is answered with; absent, every one not kept out of tools. On a `create` and an `update` - required: the members the tool may carry a value for |
+| `roles` | on an `endpoint` - the roles one of which a caller holds, each declared in `permissions`; absent, the hand-written code alone decides who may call the tool |
 | `dimensions` | on an `aggregate` - required: the entity's members a call may group by |
 | `measures` | on an `aggregate` - what is computed over a group besides the number of its records: `sum(<field>)`, `avg(<field>)` |
 | `date` | on an `aggregate` - the date or timestamp field a call's window of days narrows the records by |
@@ -204,8 +206,12 @@ A `create` and an `update` tool MUST be offered only to a caller who may write t
 
 A tool answered by an `endpoint` is offered as its hand-written code declares it. A generator creates that code when it is missing, with the tool's `name` and `description`, and never rewrites it afterwards: when the code declares another description than the file, or no tool of that name, the generation reports it and leaves the code as it is.
 
+An endpoint tool reads nothing the file declares, so it takes no permission from what it reads: it names its own with `roles`, the roles one of which a caller holds. The code a generator creates admits exactly those roles. Like the name and the description, who the code admits is the code's from then on: when it admits other roles than the file declares, or none, the generation reports it and leaves the code as it is. An endpoint tool that no role restricts, in the file or in its code, is offered to every person who can reach the application, and the generation reports that too.
+
 ::: info Normative
 A conforming generator MUST offer to an assistant exactly the tools the file declares, each under its `name` and with its `description`, and MUST offer none for a file without `tools:`. A tool answered by an `endpoint` is the exception to the description: it is offered as its hand-written code declares it; a generator MUST NOT overwrite that code once it exists, and MUST report a tool whose `name` that code does not declare or whose `description` it declares differently. `name` MUST match `[a-z][a-z0-9]*(_[a-z][a-z0-9]*)*`, be at most 64 characters and be unique among the file's tools; `description` MUST be present. A tool MUST declare exactly one of `read`, `search`, `aggregate`, `report`, `endpoint`, `create`, `update` and `action`; `by` and `text` MUST appear only on a `search`, and `fields` only on a `read`, a `search`, a `create` or an `update`. `read` and `search` MUST name an entity the file declares that is not an extension of another model's; `report` MUST name a report the file declares. Each entry of `by`, `text` and `fields` MUST name, once, a field or a to-one relation of the entity; a `text` entry MUST be a `string` or `text` field; a subset relation MUST NOT be listed in `by`. Each of these violations MUST be rejected at parse time.
+
+`roles` MUST appear only on a tool answered by an `endpoint`, MUST list at least one role, and each entry MUST name, once, a role the file declares in `permissions`; each violation MUST be rejected at parse time. The code a generator creates for an endpoint tool that declares `roles` MUST offer the tool to, and answer, only a person holding one of them. For code that exists, a generator MUST report a tool whose code admits other roles than its `roles`, or none, and MUST NOT change the code. A generator MUST report an endpoint tool that declares no `roles` and whose code restricts it to no role, and MUST still generate the application.
 
 A `read` MUST answer one record found by its key, and a `search` a bounded page of records: those holding exactly the value given for each `by` argument and, when a `query` is given, containing it in at least one `text` member regardless of letter case. Both MUST answer the members `fields` lists, or every field and to-one relation not declared `tools: false` when it is absent, and no other member. A `report` tool MUST answer a bounded page of the report's rows.
 
