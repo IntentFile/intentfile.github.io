@@ -292,6 +292,46 @@ schedules:
       # the full notify block applies here: attach: print for the row's document, forEach to fan out
 ```
 
+### Bounding a tick — `batch`
+
+A schedule's tick handles every row its `where` selects. When that selection grows with the data - a
+dunning run, recurring documents, a reminder per open document - one tick grows with it, and holds
+the scheduler for its whole length. `batch:` bounds the tick:
+
+```yaml
+schedules:
+  - name: overdue-reminders
+    cron: "0 0 8 ? * MON"
+    entity: Invoice
+    batch: 200                       # at most 200 rows a tick
+    where:
+      - { field: dueDate, op: lt, value: CURRENT_DATE }
+    generate:
+      to: Reminder
+      unique: [Invoice, Level]       # a row met again is a no-op
+      map: { Invoice: id }
+    notify: { to: "{customer.email}", subject: "Reminder for invoice {number}", attach: print }
+```
+
+A tick handles at most `batch` rows of the selection, in ascending order of the source's key. A tick
+that handled a full batch is followed, about a minute later and in the same tenant, by a tick that
+handles the next batch after the last key the previous one handled, and so on until a tick selects
+fewer rows than `batch`. The rows a pass has handled are still selected (an overdue invoice is still
+overdue), which is why a following tick continues after a key rather than selecting the first batch
+again. A tick started by the schedule's `cron` always begins a new pass at the first key, so a schedule
+that declares `batch:` SHOULD declare a `generate.unique:` key, which makes a row met again a no-op.
+
+::: info Normative
+`batch` MUST be a positive integer and MUST be refused on a schedule with a `delegate`, which owns
+its own iteration. A conforming generator MUST handle at most `batch` rows in one tick, selected in
+ascending order of the source's key, and MUST continue an unfinished pass with following ticks that
+select after the last key handled, until a tick selects fewer than `batch` rows; a tick of one
+tenant MUST NOT overlap another tick of the same schedule in that tenant. It MUST keep the position
+of a pass durably, per schedule and tenant, so that a restart resumes the pass after the last key
+handled and every instance of the application continues the same pass; two instances MUST NOT
+handle the same batch of one pass. A schedule without `batch` MUST behave as before.
+:::
+
 ### A `where` value relative to now — the staleness sweep
 
 The archetypal schedule is a **staleness sweep**: rows still provisioning after 30 minutes, quotations unanswered for a week, carts abandoned for an hour. Everything about such a sweep is a schedule already — except *how old is too old*, which needs a moment **relative** to now. Write the moment token with one signed ISO-8601 duration:
