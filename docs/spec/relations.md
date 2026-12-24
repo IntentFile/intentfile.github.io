@@ -56,6 +56,9 @@ A conforming generator must, for every composition, either delete the children w
 - { name: UoM,   kind: manyToOne, to: UoM,     dependsOn: { relation: Product, valueFrom: UoM } }
 - { name: price, type: decimal,                dependsOn: { relation: Product, valueFrom: price } }
 
+# Follows a lookup by a typed value until the user picks one:
+- { name: Parent, kind: manyToOne, to: Account, follows: "longestPrefix(number)" }
+
 # Static option filter - e.g. only stock-tracked products:
 - { name: Product, kind: manyToOne, to: Product, where: { Type: 1 } }
 ```
@@ -123,6 +126,28 @@ It is refused on anything but a `manyToOne` / `oneToOne`, on a `subset`, on a co
 
 ::: info Normative
 A conforming generator must apply a `pickable` rule to every picker it generates for the relation and must not offer a failing row as a choice: under `mark` it is listed, not choosable, with the message (or the authored condition); under `hide` it is not listed. A value the record already holds must be displayed with its label and remain listed, not choosable, even when it fails the rule. A term without the comparison shape, a literal that is not a value of the compared property's type, and a property that is not a field or to-one relation of the target are authoring errors — never read as always true or always false. `pickable` is not a constraint on writes.
+:::
+
+### A to-one that follows a lookup — `follows`
+
+A value the system will fill should be visible, and changeable, before the save. An account `5081` belongs under `508`, which belongs under `50`; its category is named by its first digit; it takes its parent's settlement class unless told otherwise. `dependsOn` cannot say that - it copies from a record the user has already picked, and on a relation it is the filter cascade - and a create-time calculated action fills the relation once, on the server, so the form shows it empty until the record is reopened. `follows:` on a to-one relation finds the record from what the user types, in one of three shapes:
+
+```yaml
+- { name: Parent,          kind: manyToOne, to: Account,         follows: "longestPrefix(number)" }
+- { name: Category,        kind: manyToOne, to: Category,        follows: "lookup(id, substring(number, 1, 1))" }
+- { name: SettlementClass, kind: manyToOne, to: SettlementClass, follows: "Parent.SettlementClass" }
+```
+
+- **`longestPrefix(<text field>[, <target field>])`** - the target record whose field (the one named like the text field, unless a second operand names another) holds the longest *proper* prefix of the text: a record never follows itself.
+- **`lookup(<target field>, <text field>)`** or **`lookup(<target field>, substring(<text field>, <from>, <length>))`** - the one target record whose string or integer field equals the text, or the part of it that starts at the 1-based `<from>`. None, or several, is no match.
+- **`<to-one>.<to-one>`** - the record another to-one of the entity points at, through a to-one of that record. Unlike a `dependsOn` filter it keeps the whole option list.
+
+- **In the form**, the record is selected in the picker as soon as the text is known and moves when it changes, before the save. A record the user picks stays; emptying the relation makes it follow again. A stored record equal to the computed one still follows, any other is the user's.
+- **On a write**, the relation is filled only when it arrives empty: a create that leaves it out stores the found record, a record that is sent is stored as sent, and an update that leaves it out keeps the stored one - so a following relation cannot be cleared, it follows again. Lookups by text run first, so a `<to-one>.<to-one>` relation reads the parent just found.
+- **No match** leaves the relation as it is.
+
+::: info Normative
+`follows:` is valid on a same-model `manyToOne` / `oneToOne` that is not `function: EntityStatus`, a composition, `readOnly`, `personal`, `partner`, `owner`, calculated, `dependsOn`, `fixedAfterCreate`, `fixedWhenReferenced`, `init`-ed or a subset, as one of the three shapes above: the text field a string field of the entity, the compared target field a string field (`longestPrefix`) or a string or integer field (`lookup`), `substring` counting from 1 and taking at least one character, and in `<to-one>.<to-one>` the first relation another to-one of the entity and the second a to-one of its target that ends at the relation's own target. Anything else is an authoring error. A write MUST store the found record when the relation arrives empty, MUST NOT replace a record the caller sent, MUST keep the stored record on an update that leaves the relation out, MUST leave the relation as it is when no record or several records match, and MUST evaluate the lookups by text before the `<to-one>.<to-one>` relations; a `longestPrefix` MUST consider proper prefixes only. A generated form that edits the relation MUST recompute it when an input changes while it is empty or holds the record the form last computed, and MUST NOT change it once it holds another.
 :::
 
 ## Many-to-many
