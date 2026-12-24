@@ -11,7 +11,7 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | --- | --- |
 | [`entities`](/spec/entities) | tables + CRUD UI + a generated data layer & API |
 | [field / relation attributes](/spec/entities#fields) | uniqueness, layout, read-only, dropdown filtering, cascades |
-| [`entities.unique`](/spec/entities#unique-a-business-key-over-more-than-one-field) | a business key spanning more than one field or to-one relation |
+| [`entities.unique`](/spec/entities#unique-a-business-key-over-more-than-one-field) | a business key spanning more than one field or to-one relation, or one to-one relation (at most one row per target) |
 | [`unique: { ignoreCase: true }`](/spec/entities#unique-ignorecase-a-key-in-any-letter-case) | a field key that refuses a value another record holds in any letter case, while the stored value keeps its case |
 | [`generated: { from }`](/spec/entities#generated-from-where-generated-keys-start) | the first value a generated primary key takes, and the floor a seed import never moves the key counter below, so generated keys stay out of a seeded key range |
 | [`renamedFrom`](/spec/entities#renamedfrom-dropped-evolving-a-table-that-already-holds-data) | a field's former name: the stored column is renamed in place, so the values move with the new name |

@@ -407,6 +407,9 @@ foreign-key column. The key is the combination of those columns - the declared o
 reads, and a conforming implementation is not required to give it any physical meaning. `message` is what a caller is told when a
 write collides; omitted, an implementation derives one from the names.
 
+A key may name a single to-one relation. It says that at most one row references each target - one
+shop per company: `unique: [{ fields: [Company], message: "This company already has a shop" }]`.
+
 ::: info Normative
 The key MUST be enforced by the data store, so that it holds for every writer — a form, an import,
 an arriving message, a scheduled creation — and not only for the ones that route through the
@@ -415,7 +418,8 @@ A colliding write MUST be reported as a conflict that a caller can distinguish f
 failure, carrying the authored `message` when one was given.
 Every name MUST resolve to a field or a to-one relation of the same entity; a to-many MUST be
 rejected, having no column on this side to constrain.
-A key naming a single field MUST be rejected, naming the field-level `unique` it duplicates.
+A key naming a single field MUST be rejected, naming the field-level `unique` it duplicates. A key
+naming a single to-one relation MUST be accepted, and constrains that relation's column alone.
 A name repeated within one key, and a key declared twice on one entity, MUST be rejected.
 An implementation is NOT required to add the constraint to a table that already exists.
 :::
