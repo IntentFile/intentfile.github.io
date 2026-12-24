@@ -67,6 +67,7 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [a print placeholder's alternative paths](/spec/presentation#printable-documents) | several paths in one placeholder - the first non-blank one is rendered |
 | [`forms`](/spec/processes#forms) | task data-entry pages |
 | [`forms[].items`](/spec/processes#items-the-lines-of-the-record) | a task form's read-only table of the lines of its record - a composition child of `forEntity` and the child's own fields |
+| [`forms[].actions[]` object form](/spec/processes#actions-when-an-action-is-offered-what-it-is-called) | `{ name, label, help, when, primary }` - a task action's caption, its explanation, the condition over the form's record under which it is offered, and the form's primary action |
 | [`actions`](/spec/processes#actions-custom-buttons) | developer-defined buttons opening custom pages |
 | [`view`](/spec/presentation#view-calendar-range-slots) | an additional calendar / range page, or a slot-booking page |
 | [`slots.title`](/spec/presentation#what-a-booked-slot-reads-as) | what a booked slot on the slot picker reads as - a field's value or a to-one's label, like `calendar.title`; defaults to the one required to-one besides `resource` |
