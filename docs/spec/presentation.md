@@ -266,6 +266,12 @@ reports:
     dimensions: [account.code]
 ```
 
+A balance report has one row for each combination of its dimensions that has at least one line dated up to the end of the window. The history before the window is read for the opening totals; a line dated after it counts in no total and lists no row, so an account first used later is not listed.
+
+::: info Normative
+A `kind: balance` report MUST list a dimension row when at least one line its `filter`, `scope` and `parameters` admit is dated on or before the To date, and MUST NOT list a row for lines dated only after it. A line without a date MUST NOT count in any total and MUST NOT list a row. When the From date is after the To date, the From date takes the place of the To date in this rule. The row count of the report, and every reading of its rows, MUST follow the same rule.
+:::
+
 ### statement reports
 
 `kind: statement` reads the same signed ledger as a balance report, but its rows are the **fixed lines of a statutory form** — a balance sheet, an income statement — where every line is a formula over the chart of accounts and some lines are subtotals of others. It yields three columns, code, label and amount, over the same runtime From/To window:
