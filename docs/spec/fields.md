@@ -49,7 +49,7 @@ fields:
 | `emptyText` | the text an empty value reads as wherever the field is shown (see [what an empty value reads as](#emptytext-what-an-empty-value-reads-as)) |
 | `visibleTo` | an allow-list of roles that may read the field, enforced where the data leaves the server (see [Role-scoped field visibility](/spec/field-behaviour#role-scoped-field-visibility-visibleto)) |
 | `precision` / `scale` | override the decimal default (16, 2) |
-| `roundTo` | round a money amount to its currency's minor units: a to-one path ending in an integer field (see [roundTo](#roundto-an-amount-in-its-currency-s-minor-units)) |
+| `roundTo` | round a money amount to its currency's minor units: a to-one path ending in an integer field (see [roundTo](/spec/field-behaviour#roundto-an-amount-in-its-currencys-minor-units)) |
 | `follows` | on a `date` field, follow another date plus a number of days until the user sets it: `addDays(<date field>, <days>)` (see [follows](/spec/field-behaviour#follows-a-date-that-follows-another-date)) |
 | `readOnly` | rendered read-only in the UI (e.g. a calculated total) |
 | `major: false` | keep the column off the compact list table (still on the detail page) |

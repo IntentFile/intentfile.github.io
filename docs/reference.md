@@ -118,7 +118,7 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [`generates.prompt` / `generates.link`](/spec/generates#recorded-from-the-document-it-settles-prompt-and-link) | ask for what the source cannot supply (defaults read off the source), and write the source's link row to the new target in the same unit |
 | [`generates.description` / `generates.submit` / `generates.prompt.help`](/spec/generates#the-dialog-says-what-the-action-does-description-submit-help) | say what the create-from does under its dialog's title (naming the record's properties as `{property}`), caption the run button, and explain a prompted input |
 | [`generates.event`](/spec/generates#event-driven-creation-event) | mint the document on a source event - a status write, a create, or a process step |
-| [`generates.event.mode`](/spec/glue#cardinality-mode-once-append) | one target per source (`once`, default) or one per delivered event (`append`) |
+| [`generates.event.mode`](/spec/generates#cardinality-mode-onceappend) | one target per source (`once`, default) or one per delivered event (`append`) |
 | [`generates.sourceStatusOnRetire`](/spec/generates#a-retired-target-returns-its-source) | the completion hook's inverse: retiring or deleting the generated target - of this model or [of another](/spec/generates#a-target-another-model-owns) - returns the source, and the trigger re-fires |
 | [`reversals`](/spec/transitions-and-postings#reversals-reverse-a-booked-document-red-storno) | a manual Reverse on a posted document - its negated twin, linked both ways |
 | [`resolves`](/spec/transitions-and-postings#resolves-fill-a-relation-from-a-register-valid-on-a-date) | fill a to-one from the register row valid on the record's date |
