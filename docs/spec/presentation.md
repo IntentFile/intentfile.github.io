@@ -156,6 +156,12 @@ The as-of date is a date [parameter](#parameters) the report declares on its own
 The bands MUST partition the rows: every row the report counts falls into exactly one of the not-yet-due column and the band columns, so that their sum equals *Open Amount* in every row of the report. A document due on or after the as-of date, and one with no due date, MUST be not yet due; a document due the day before the as-of date MUST be 1 day past due and MUST fall into the first band. Days past due MUST be counted in calendar days between dates. The as-of parameter MUST default to the current date at each read, never to a date fixed at generation.
 :::
 
+The relation of a `relation.field` target may be **cross-model**. The field is then declared by the owner model and keeps the type it has there: a parameter over another model's date is a date input compared as a date, with a relative `initial` resolved at each read. The same is true of a dimension or a measure that names such a field.
+
+::: info Normative
+A report field named through a cross-model relation MUST take the type its owner model declares for it; an implementation MUST NOT substitute another type when it cannot determine it. A path that names a field the owner model does not declare MUST be rejected when the model is generated, as MUST a parameter whose target type cannot be determined from the owner model. Every rule of this section that depends on the target's type MUST hold for a cross-model target as for a target of the report's own model. A conforming generator MAY make these rejections when the model is generated rather than when it is parsed.
+:::
+
 ### Chart
 
 `chart:` renders the report page as a chart instead of a table (the page keeps a table / chart toggle, so filters, export and print still work). A chart wants exactly one dimension and one or more measures — the dimension labels the axis and each measure becomes a series:
