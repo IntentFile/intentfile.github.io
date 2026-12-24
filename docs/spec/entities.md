@@ -33,7 +33,7 @@ fields:
 | `name` | field name, camelCase (PascalCased in the generated model) |
 | `type` | logical type (see below) |
 | `primaryKey` | marks the PK; must be an integer type |
-| `generated` | auto-increment (integer PKs only) |
+| `generated` | auto-increment (integer PKs only); `{ from: N }` sets the first generated value, the floor a seed import never moves the counter below (see [generated: { from }](#generated-from-where-generated-keys-start)) |
 | `required` | NOT NULL; the generated required-value validation keys on this. A field that also carries a default (`defaultValue`, or `init` on a relation) is NOT demanded from the caller - the default satisfies it |
 | `length` | column length for string types |
 | `pattern` | an input-format regular expression the value must match (string / text fields only) |
@@ -198,6 +198,30 @@ When a record of an entity declaring `createItems` is created with its `via` rel
 :::
 
 Invalid, and reported when the model is read: a `via` that is not a to-one relation of the entity, or is its composition; a `from` that holds no to-one to the source document's entity; a `to` that is not a composition child of the entity; an empty `map`; a `map` or `defaults` key that `to` does not declare; a `map` value that `from` does not declare; and a `map` key naming the `to` row's reference to the record, which the copy sets. `where`, `refuse`, `backLink` and `fromReport` are keys of a create-from's `items:` and are not keys of `createItems`.
+
+## generated: { from } — where generated keys start
+
+A primary key whose seed rows take their keys from an outside code range - a municipality keyed by
+`ISO-numeric x 10^9 + national code` - declares where the keys the application generates start, so
+a record a user creates never takes a key the seed may still need.
+
+```yaml
+fields:
+  - { name: id, type: long, primaryKey: true, generated: { from: 1000000000000 } }
+```
+
+The first record created gets the floor. Importing a seed whose keys lie below it, once or again with
+more rows, leaves the next generated key at or above the floor; the seed's own rows keep their keys.
+
+::: info Normative
+`generated` MUST be `true` or a mapping whose only key is `from`. `from` MUST be a positive whole
+number, MUST be declared only on the primary key, and MUST NOT exceed 2147483647 on an `integer` /
+`int` key. The first key a conforming generator's application generates for the entity MUST be
+`from`, and no generated key may be below it. Writing rows with explicit keys - a seed import -
+MUST leave the next generated key at the larger of `from` and one above the highest key stored. A
+floor added to an entity whose storage already exists MUST apply from the next application of the
+file, under the same rule.
+:::
 
 ## normalize — the stored form
 
