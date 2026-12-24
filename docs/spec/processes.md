@@ -145,6 +145,33 @@ steps:
 - **`timeout: { after: <ISO-8601 duration>, then: <step> }`** — a non-cancelling boundary timer (`PT4H`, `P3D`): after the duration the `then` branch runs (a reminder / escalation) while the task stays claimable.
 - **`expire: { until: <field>, then: <step> }`** — a cancelling boundary timer driven by a `date` / `timestamp` field of the trigger entity: when the moment passes, the task is withdrawn and the flow continues at `then`. The date is **re-read at task entry**, so editing it mid-flow moves the timer. A `date` names the last valid day (the timer fires at the start of the next day); a `null` arms a far-future date so the timer never effectively fires.
 
+### endOn — end a waiting user task on a data event
+
+A user task waits for a person, but a person is not always the only way a matter gets decided: the requester withdraws the request, or it is decided elsewhere and the record is updated from there. `endOn:` on a `userTask` lists the data events that **end** the waiting task, each with the step the flow continues at:
+
+```yaml
+steps:
+  - name: review
+    kind: userTask
+    args:
+      assignee: approver
+      form: ReviewRequest
+      endOn:
+        - { onTransition: PurchaseRequest, when: "Status == WITHDRAWN", next: closeRequest }
+        - { onCreate: RequestNote, via: request, when: "Kind == DECISION", next: end }
+      next: approved
+```
+
+- `onCreate | onUpdate | onTransition: <Entity>` (exactly one per entry) names the event, and `via: <relation>` walks from the event entity to the trigger entity when they differ — both as for [`wait`](/spec/processes#wait-park-the-process-on-a-data-event). `onDelete` is rejected: a deleted record already retires its instance.
+- `when:` — a guard over the **event record**, in the grammar of a trigger's `when` (a seeded name resolves against its relation's nomenclature). An `onUpdate` entry must carry one: without it, any save of the record — the assignee's own edit included — would end the task.
+- `next: <step | end>` — where the flow continues once the task has been ended, routed like a decision branch.
+
+A status set by a `transitions` button or by a workflow step is announced as a transition, not as an update, so an entry that means a status change binds `onTransition`. An ended task leaves every inbox and is never completed. Like `wait`, `endOn` requires the process to declare a `trigger:` and is **fail-soft**: an event that finds no waiting task is a no-op.
+
+::: info Normative
+`endOn` must be accepted on a `userTask` only, as a non-empty list. Each entry must declare exactly one of `onCreate`, `onUpdate` and `onTransition` naming a declared entity, and a `next` naming a declared step or `end`; `onDelete`, an unknown key, and a `via` that breaks the rule of `wait` must be rejected at authoring time, the report naming the step and the entry. An `onUpdate` entry without `when` must be rejected, and so must a process declaring `endOn` without a `trigger:`. A conforming generator must end the task when a matching event concerns the record of the instance while the task waits — withdrawing it from every assignee and candidate, without completing it — and must continue the flow at the entry's `next`. An event that arrives while the task does not wait must not end it, then or on a later pass through the task.
+:::
+
 ### abortOn — cancel the instance on a terminal status
 
 A running process should not outlive its document. `abortOn:` on the process cancels the **whole in-flight instance** — pending user tasks withdrawn, parked waits and armed boundary timers cancelled — the moment the trigger entity **transitions into** any of the listed status ids (the same transition event a [`transitions`](/spec/glue#transitions-guarded-status-flips) button or a workflow status set publishes):
