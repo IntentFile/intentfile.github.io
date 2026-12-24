@@ -602,14 +602,20 @@ presentation layer. On a **read**, the property is absent (or null) in every res
 generated surface — the main one and the scoped ones — unless the caller holds one of the roles;
 owning the record, or being the partner it belongs to, grants nothing. On a **write**, a create
 ignores the submitted value and an update keeps the stored one — the rest of the write is
-legitimate and MUST NOT be refused for carrying a field that is not the caller's to set. Where
+legitimate and MUST NOT be refused for carrying a field that is not the caller's to set (a proposal
+of a tool is the exception: see [tools that propose](/spec/roles-and-tools#create-update-action-tools-that-propose)). Where
 the format records a field-level [history](/spec/lifecycle#history-the-change-trail), a restricted property's
 entries are withheld from a caller who may not read it. A derived value fed by a restricted field
 (a [roll-up](/spec/totals#rollups-denormalised-parent-totals), an aggregated master total, a
 [keyed aggregate](/spec/totals#aggregates-keyed-cross-entity-totals)) inherits the same allow-list unless it
 declares its own — a sum of hidden figures is that figure one entity out. The generated UI SHOULD
 omit the column or input for a caller who cannot read the field, and MUST derive that from what
-the server actually withheld, not from a role list evaluated in the client.
+the server actually withheld, not from a role list evaluated in the client. A printed document
+that reads records of another model, and a create-from whose target another model owns, MUST
+answer a caller without the properties those records' own entities withhold from that caller, for
+a record reached through the owning model's own relations as well. What is withheld MUST be
+decided by the record's own entity when the request is answered, not from what the owning model
+declared when the consuming file was generated.
 :::
 
 Edge rules: every listed role must be granted by the file's [`permissions`](/spec/roles-and-tools#permissions) (a role
