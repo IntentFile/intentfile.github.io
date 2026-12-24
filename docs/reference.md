@@ -286,6 +286,10 @@ seeds:
   - name: countries
     entity: Country
     file: data/countries.csv
+  - name: holidays
+    entity: Holiday
+    rows:
+      - { id: 1, day: 2026-12-24 }   # a date as written, quoted or not
   - name: statuses-bg           # one translation seed per language, each record once
     entity: OrderStatus
     language: bg

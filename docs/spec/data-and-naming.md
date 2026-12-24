@@ -39,6 +39,10 @@ Generates a seed-import descriptor + CSV per seed. Two shapes:
 Row keys must match a field name, a **to-one** relation name (a collection has no column to set), or the `stage` marker below, **exactly** (case-sensitive). A key matching none of those is an authoring error, reported with the nearest declared name — see [unrecognised keys](/spec/#unrecognised-keys). Accepting it would drop the column, and a dropped NOT NULL foreign key makes the import skip **every** row: a nomenclature that imports as zero rows, behind a fully green pipeline.
 :::
 
+::: info Normative
+A `date` field takes `yyyy-MM-dd`; a `timestamp` field takes `yyyy-MM-dd HH:mm:ss`, or an ISO 8601 date and time with an offset (`2026-11-02T10:30:00Z`) for one moment everywhere. A value means the same quoted and unquoted, and the day of a `date` MUST NOT depend on the time zone of the machine that generates or imports the seed. A value that is not a valid date or timestamp for its field - a day the calendar does not have, or a date without a time on a `timestamp` - is an authoring error, reported with the seed and the field. A `file:` seed's CSV is not checked.
+:::
+
 A seed with `language: <code>` is a **translation** seed: it fills the per-language values of a `multilingual: true` entity, carrying the base row's `id` plus the translatable fields only.
 
 An entity translated into several languages has one translation seed per language, all filling the one translation table of the entity. A translation row is the record it translates and the seed's language - not a number of its own - so the seeds of two languages fill different rows in whatever order they are imported, and importing one language again leaves the other as it is.
