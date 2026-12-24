@@ -98,6 +98,7 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [`settlements`](/spec/glue#settlements-payment-allocation) | auto-allocation of payments across open invoices |
 | [`settlements` — a document moved to another payer](/spec/glue#when-a-document-moves-to-another-payer) | a document whose `match` relation changes gives back the allocations of payments that no longer match and is settled from its new payer's money on account |
 | [`expansions`](/spec/glue#expansions-child-rows-from-a-date-span) | generated child rows per day / week / month |
+| [`createItems`](/spec/entities#createitems-a-plain-create-copies-the-sources-lines) | on an entity: creating a record with the `via` relation set copies the lines of the document it names, as one unit with the record |
 | [`generates`](/spec/glue#generates-create-from) | one-click document-from-document cloning |
 | [`generates.when`](/spec/glue#who-may-run-it-when) | a condition over the source's own values the create-from must satisfy, refused with `whenMessage` |
 | [`generates.items.where`](/spec/glue#which-source-rows-become-lines-where-refuse) | which of the source document's rows become target lines - and what an unqualified one costs |
