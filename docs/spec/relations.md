@@ -21,6 +21,16 @@ Relation kinds: `oneToMany`, `manyToOne`, `oneToOne`, `manyToMany`. The foreign 
 
 Composition is **opt-in** — most required FKs are plain associations, and composition is explicit.
 
+### A to-one relation's column is indexed
+
+A to-one relation is read by its column far more often than it is written: a master's lines, the rows a roll-up aggregates, the references a delete counts. A generator therefore indexes the stored column of every to-one relation. Nothing is declared for it.
+
+::: info Normative
+A generator MUST give the stored column of every to-one relation (`manyToOne`, `oneToOne`) an access path that does not scan the entity's rows - on a relational store, a non-unique index over the column - unless the column already leads another index or key of the entity. The index MUST exist for an entity created by the generation and MUST be added, without loss of rows and without a change to the file, to an entity stored by an earlier generation. It MUST NOT restrict what a write may store. A generator MUST NOT remove an index it finds on a generated entity and did not declare, and MUST NOT remove the index of a relation the file no longer declares.
+:::
+
+The index is not a constraint: whether the store also holds a foreign key constraint for the relation stays the generator's choice. An operator's own index over a generated entity's columns survives every deployment.
+
 ### Deleting the master — `whenMasterDeleted`
 
 Composition is ownership: the child is a detail of its master, with a NOT NULL key because it cannot exist without it. So a delete of the master cannot leave those rows behind — an orphan is invisible in the UI (a detail is reached through its master's page, and the master is gone) while every report, roll-up and aggregate over the child keeps counting it. `whenMasterDeleted` chooses between the two sane outcomes, on the child that declares the composition:
