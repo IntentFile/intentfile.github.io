@@ -351,6 +351,12 @@ actions:
     page: /custom/portal.html
 ```
 
+An action's label is translated in the language of the reader, and so is everything its dialog says: a create-from's or a calling action's description, the caption of its run button, its confirmation, the message it shows on success, and each prompt input's caption, help line and options. A field's `description:` - the help line under the field in the record's form - and the model's own `title` and `description` are translated the same way.
+
+::: info Normative
+Where the generator makes an action's label translatable, a calling action's `confirm`, `description`, `submit` and `success`, each of its prompt inputs' caption and `help`, and its options' captions and help lines MUST be translatable the same way. A field's `description:` shown as a help line MUST be translatable the way the field's label is, and MUST be shown as text. The model's `title` and `description`, where the application shows them, MUST be translatable the same way.
+:::
+
 ## See also
 
 - [Declarative glue](/spec/glue) — event-driven glue (`wait`, `timeout`, triggers) is generated as integration code alongside the process.
