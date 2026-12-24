@@ -94,7 +94,75 @@ A parameter is bound on **every** read, so `initial` is what makes the untouched
 
 A row holding no value in the target column is still in the report while the input is empty; once a value is set, that row is outside the filter. A `timestamp` target is compared as a date, so a `le` bound includes the whole day chosen.
 
+A value the reader gives a parameter or a column filter that does not read as its type — a fraction for a whole number, a number beyond what the column holds, a date that is none — is refused before the report runs, in the reader's language, naming the parameter or the column by the label the report shows for it ([proposal 0251](https://github.com/IntentFile/intent-specification/pull/347)). A whole-number input accepts whole numbers only, so a fraction is caught before it is sent.
+
 The target is a **field**: a relation itself is not one (name a field of it), and boolean and long-text fields are not parameterizable. A balance report declares its own `fromDate`/`toDate` window and may add further parameters, but not redeclare those two; a ledger report additionally declares its `account`.
+
+### A row opens the records it counts
+
+A report row links to the source's list, filtered by the row's dimension values, so the twelve tickets a row counts are one click away. A report carries the link when it is a plain aggregation — no `kind:`, no ageing buckets, measures declared — with no `filter` and no lifecycle scope in force; when its source is an entity of the same model with its own browse page, not a composition child; and when every dimension is a column of the source's list that is a bare same-model to-one relation, matched by its label, or an `integer`, `decimal` or `boolean` field, matched by its value. A row whose dimension is empty is plain text.
+
+A report read for a period keeps its links. Its parameters are **one date window** when every one of them is a `ge` or an `le` bound, at most one of each, over the same `date` or `timestamp` field of the source, and that field is a column of the source's list:
+
+```yaml
+reports:
+  - name: OrdersByStatus
+    source: Order
+    dimensions: [status]
+    measures: ["count(*)"]
+    parameters:
+      - { name: fromDate, target: orderedOn, op: ge }
+      - { name: toDate,   target: orderedOn, op: le }
+```
+
+The link then carries the window beside the row's dimension values, and the list shows the row's records of that window only, the date range in view as a filter of its own. The window is the one the row was counted in: the values the reader chose, or each bound's `initial` where the report is read untouched, as on a dashboard tile. A bound left at "all time" adds nothing. Any other parameter, a bound over a `relation.field` path, and a window over a date the list does not show leave the rows as plain text.
+
+::: info Normative
+A report whose `parameters` are one date window, and which meets every other condition above, MUST link its rows as a report without parameters does, and the link MUST carry the window the row was counted in. The list MUST apply the window as an inclusive range of whole days before it first reads, together with the dimension filters. A report with any other parameter, or whose window is over a field that is not a column of the source's list, MUST NOT link its rows.
+:::
+
+### aging — open documents by days past due
+
+An aged receivables or payables report puts the age of each open document in **columns**: what is not yet due, and what is overdue by each band of days, as of a date the reader chooses. `aging` declares those columns over the report's own grouping:
+
+```yaml
+reports:
+  - name: AgedReceivables
+    source: SalesInvoice
+    dimensions: [Customer.name]
+    aging:
+      due: due                  # when the document fell due
+      date: issuedOn            # optional: a document dated after the as-of date is not yet open
+      amount: "total - paid"    # the open amount: a numeric field, or numeric fields joined by + / -
+      buckets: [30, 60, 90]     # the band thresholds in days
+      # asOf: reportDate        # the as-of parameter's name, default asOf
+```
+
+After the dimensions and any measures, the report gains one column for documents not yet due, one per band, one beyond the last threshold, and *Open Amount*. Each is the sum of the open amount over the documents it holds. Days past due are the calendar days from the due date to the as-of date:
+
+| days past due | column |
+| --- | --- |
+| no due date | *Not Yet Due* |
+| less than 0 (due after the as-of date) | *Not Yet Due* |
+| 0 (due on the as-of date) | *Not Yet Due* |
+| 1 to 30 | *Overdue 1-30* |
+| 31 to 60 | *Overdue 31-60* |
+| 61 to 90 | *Overdue 61-90* |
+| 91 and more | *Overdue 90+* |
+
+On the day it falls due a document is not late, so the first band starts the day after; a document exactly on a threshold belongs to the band that threshold closes. `buckets` ascend and are positive; a leading `0` is accepted and ignored.
+
+The as-of date is a date [parameter](#parameters) the report declares on its own behalf, named `asOf` unless `asOf:` names it otherwise, whose value when the reader leaves it empty is the current date at each read. Only open documents count: a document whose open amount is zero is left out, while a negative open amount - an overpaid credit balance - stays in. With `date:`, a document dated after the as-of date is left out as well. An aging report aggregates, so without `scope` it counts the `live` rows.
+
+::: info Normative
+The bands MUST partition the rows: every row the report counts falls into exactly one of the not-yet-due column and the band columns, so that their sum equals *Open Amount* in every row of the report. A document due on or after the as-of date, and one with no due date, MUST be not yet due; a document due the day before the as-of date MUST be 1 day past due and MUST fall into the first band. Days past due MUST be counted in calendar days between dates. The as-of parameter MUST default to the current date at each read, never to a date fixed at generation.
+:::
+
+The relation of a `relation.field` target may be **cross-model**. The field is then declared by the owner model and keeps the type it has there: a parameter over another model's date is a date input compared as a date, with a relative `initial` resolved at each read. The same is true of a dimension or a measure that names such a field.
+
+::: info Normative
+A report field named through a cross-model relation MUST take the type its owner model declares for it; an implementation MUST NOT substitute another type when it cannot determine it. A path that names a field the owner model does not declare MUST be rejected when the model is generated, as MUST a parameter whose target type cannot be determined from the owner model. Every rule of this section that depends on the target's type MUST hold for a cross-model target as for a target of the report's own model. A conforming generator MAY make these rejections when the model is generated rather than when it is parsed.
+:::
 
 ### Chart
 
@@ -124,6 +192,85 @@ reports:
     dimensions: [account.code, account.name]
     filter: "journalEntry.status == 2"
 ```
+
+### An opening-balance register
+
+A `union:` under `kind: balance` or `kind: statement` reads the posted lines and the register as one
+ledger. Each member maps `date:` (required on every member), `debit:` and `credit:` - each a numeric
+field, or numeric fields joined by `+` and `-` - instead of `amount:`, and passes the report's
+dimensions through as `columns:` entries. The report's own `date`, `debit` and `credit` are the
+union's columns and are left out. A member's `date:` may be `startOfYear(<field>)`, where the field
+is an integer: the row is dated the first day of that year. The opening columns then hold the
+register's rows dated before the window's From date, and opening + period = closing holds for every
+row. `correspondence:` and `cashAccounts:` are not combinable with a union, except `correspondence:` under
+`kind: ledger` (below).
+
+An account card (`kind: ledger`) may read the same union. `account:` names a to-one column every member
+passes through, and every member needs a primary key. The register member marked `opening: true` (see
+*An opening register member*; the key is accepted under `kind: ledger` too) is the opening register: its rows are in the opening row of a window that starts on or
+after their date. The card is ordered by date, then the register's rows, then the other members in the order
+they are declared, then each member's document and primary key, and its running balance is continuous across
+the members, so the card opens with the same figure as the trial balance.
+
+```yaml
+reports:
+  - name: AccountCard
+    kind: ledger
+    union:
+      - { source: JournalEntryItem, date: journalEntry.entryDate, debit: debit, credit: credit,
+          columns: { account: account } }
+      - { source: OpeningBalance, date: "startOfYear(year)", opening: true, debit: debit, credit: credit,
+          columns: { account: account } }
+    account: account
+```
+
+A member's `columns:` entry may also name a field - its own (`note: note`) or one to-one hop away
+(`number: JournalEntry.number`) - instead of a to-one relation. Such a scalar column is not mapped by every
+member: a member that does not map it reads it as empty, typed as the column, and the members that map it map
+fields of the same type. Under `kind: ledger`, `correspondence:` lists the accounts on the other side of each
+line's entry, the first hop of its member's `date:`; exactly one member may have such an entry, and the rows
+of the others - the register - show no counter-account. So the card keeps its per-line columns:
+
+```yaml
+reports:
+  - name: AccountAnalysis
+    kind: ledger
+    union:
+      - { source: JournalEntryItem, date: JournalEntry.date, debit: debit, credit: credit,
+          columns: { account: Account, number: JournalEntry.number,
+                     documentNumber: JournalEntry.documentNumber, note: note } }
+      - { source: OpeningBalance, date: "startOfYear(year)", opening: true, debit: debit, credit: credit,
+          columns: { account: Account, documentNumber: documentNumber } }
+    account: account
+    columns: [source, number, documentNumber, note]
+    correspondence: account.number
+```
+
+::: info Normative
+A union member's `columns:` entry MAY name a field of the member or of the entity one to-one relation of it
+points at; a member that does not map such a scalar column MUST read it as null, and the members mapping it
+MUST map fields of the same type. A `kind: ledger` report over a union MAY declare `correspondence:` when
+exactly one member's `date:` is a path over a to-one relation of that member; it is null for the rows of
+every other member.
+:::
+
+```yaml
+reports:
+  - name: TrialBalance
+    kind: balance
+    union:
+      - { source: JournalEntryItem, date: journalEntry.entryDate, debit: debit, credit: credit,
+          columns: { account: account } }
+      - { source: OpeningBalance, date: "startOfYear(year)", debit: debit, credit: credit,
+          columns: { account: account } }
+    dimensions: [account.code]
+```
+
+A balance report has one row for each combination of its dimensions that has at least one line dated up to the end of the window. The history before the window is read for the opening totals; a line dated after it counts in no total and lists no row, so an account first used later is not listed.
+
+::: info Normative
+A `kind: balance` report MUST list a dimension row when at least one line its `filter`, `scope` and `parameters` admit is dated on or before the To date, and MUST NOT list a row for lines dated only after it. A line without a date MUST NOT count in any total and MUST NOT list a row. When the From date is after the To date, the From date takes the place of the To date in this rule. The row count of the report, and every reading of its rows, MUST follow the same rule.
+:::
 
 ### statement reports
 
@@ -175,6 +322,29 @@ reports:
 ```
 
 On the cash basis a leaf line's accounts are counter-accounts: `periodCredit` is the cash received from them, `periodDebit` the cash paid to them. Each posting of an entry touching a cash account MUST be attributed its proportional share of that entry's cash movement over the **whole** counter side — the cash debited, spread over the entry's credit side by amount, and the cash credited, spread over its debit side. Over a balanced entry the non-cash shares then add up to exactly the entry's net cash movement, so **operating + investing + financing equals the change in the cash accounts' balance for the window**; a generator MUST preserve that reconciliation. A transfer between two cash accounts is no cash flow, and an entry touching no cash account contributes nothing. Only the `period*` measures are valid on the cash basis (a cash flow is a movement within the window), and `date` MUST reach the entry through a to-one relation (`<relation>.<field>`), since the cash an entry moved is a fact about the entry. Anything else is an authoring error.
+
+### An opening register member
+
+A member of an opening-balance register (a union member whose `date:` is `startOfYear(<field>)`) may
+declare `opening: true`. The member's rows are then dated the first day of their year and open that
+year's books: a window whose From date is that day reads them in its **opening** columns, not as
+period turnover, so the year-to-date window an accountant runs from 1 January shows the year's opening
+balances where they belong. Every other window is unchanged - a window of the previous year never
+reaches the rows, and a window that starts earlier and spans the date counts them once, as period.
+Opening + period = closing holds for every row. Without the flag a row dated on the From date is a
+period row.
+
+```yaml
+reports:
+  - name: TrialBalance
+    kind: balance
+    union:
+      - { source: JournalEntryItem, date: journalEntry.entryDate, debit: debit, credit: credit,
+          columns: { account: account } }
+      - { source: OpeningBalance, date: "startOfYear(year)", opening: true, debit: debit, credit: credit,
+          columns: { account: account } }
+    dimensions: [account.code]
+```
 
 ### ledger reports
 
@@ -273,6 +443,28 @@ widgets:
 
 `view: calendar` is also expressible as the role alias `function: Calendar`.
 
+### What a booked slot reads as
+
+A slot picker shows the booked slots of the days in view. `slots.title` names what such a slot
+reads as, the way `calendar.title` names what an event reads as: a field's value, or for a to-one
+relation the label of the record it refers to.
+
+```yaml
+- name: Appointment
+  view: slots
+  slots: { start: at, title: customer }   # a field, or a to-one relation
+  relations:
+    - { name: customer, kind: manyToOne, to: Customer, required: true }
+```
+
+Where the title is empty or its label cannot be read, the slot reads as the entity and the record's
+identity. Without `title:`, the entity's one required to-one relation other than `resource` is the
+title; with none or several there is none.
+
+::: info Normative
+`slots.title`, when present, MUST name a declared field or a to-one relation of the entity, and a violation MUST be reported as an authoring error. A conforming generator MUST label a booked slot with the booking's title - for a to-one relation the referenced record's display label, never its key - and MUST fall back to a label naming the entity and the record's identity when the title is empty or cannot be resolved. When `title` is absent and the entity declares exactly one required to-one relation other than `resource`, a generator MUST use that relation as the title. `title` MUST NOT change which writes the slot window or the booking check refuse.
+:::
+
 ### A view adds a page
 
 `view: calendar`, `view: range` and `view: slots` **add** a page; they never take one away. The entity keeps the page family its structure already implies — a list, a master-detail, or a document editor — and the view joins it:
@@ -284,6 +476,14 @@ widgets:
 | `/<Entity>/create`, `/<Entity>/<id>/edit` | the entity's own editor |
 
 Both browse pages offer a switch to the other, and choosing a day, an event or a free slot opens the entity's own editor. So a document master may be browsed on a calendar — or booked from a slot picker — and still be edited as a document, with its line items, printing and workflow tasks intact: declaring a view never costs an entity its editing surface. A picker is how a record is *created*; the list or document page is how it is worked with afterwards, and an author needs both.
+
+### What the slot window refuses
+
+The `slots:` window draws the slot picker, and it is also a rule on the records: a create or an update whose start falls on a disabled weekday, outside `open`..`close`, or off the `step` grid counted from `open` is refused, as is one whose start another row already holds (per `resource:` value, when the slots are booked per a relation).
+
+::: info Normative
+A refusal of the slot window MUST name the entity, and the resource a slot is booked per, by their labels in the language of the refused request - never by an identifier. A write whose start another row already holds MUST be refused as a conflict (409 where the surface is HTTP), naming the start field as the refused one.
+:::
 
 ### A document's line items on a calendar
 
@@ -335,6 +535,14 @@ The template is a tree of layout tags (`page`, `header` / `footer`, `section` / 
 {{document.<Relation>.<Field>}}    a field of a related record
 {{<Property>}}                     a line-item field (inside a table bound to the items)
 ```
+
+### What a relation is printed by
+
+The `document.<Relation>` placeholder and a relation column in a table bound to the items print the target of a to-one relation by its **label**: the one text the application shows that target by wherever a relation is displayed. It is, in this order: the target's `label:` expression; else its `name` field; else its `function: DocumentTitle` field; else its first string field that is not a `text` field. Where the target has neither a `label:` nor a `name` field, the first entry of the relation's `show:` that is a field of the target comes before the last two steps. A field that is `sensitive` or limited by `visibleTo` is not used for the last two steps, because a printed document is read by people it is withheld from.
+
+::: info Normative
+A generator labels a to-one relation's target in a printed document by the same property it labels it by on screen, except that a `sensitive` or role-restricted field is never the fallback label, and never prints the target's key in its place. A relation whose target resolves no label is left out of the generated print template, and the generation reports it, naming the document, the relation and what would label the target. A relation to a target of another model is labelled by the model that owns it.
+:::
 
 A placeholder may list several paths separated by `|`, and the **first one resolving to a non-blank value** is rendered, left to right:
 

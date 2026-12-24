@@ -145,6 +145,33 @@ steps:
 - **`timeout: { after: <ISO-8601 duration>, then: <step> }`** — a non-cancelling boundary timer (`PT4H`, `P3D`): after the duration the `then` branch runs (a reminder / escalation) while the task stays claimable.
 - **`expire: { until: <field>, then: <step> }`** — a cancelling boundary timer driven by a `date` / `timestamp` field of the trigger entity: when the moment passes, the task is withdrawn and the flow continues at `then`. The date is **re-read at task entry**, so editing it mid-flow moves the timer. A `date` names the last valid day (the timer fires at the start of the next day); a `null` arms a far-future date so the timer never effectively fires.
 
+### endOn — end a waiting user task on a data event
+
+A user task waits for a person, but a person is not always the only way a matter gets decided: the requester withdraws the request, or it is decided elsewhere and the record is updated from there. `endOn:` on a `userTask` lists the data events that **end** the waiting task, each with the step the flow continues at:
+
+```yaml
+steps:
+  - name: review
+    kind: userTask
+    args:
+      assignee: approver
+      form: ReviewRequest
+      endOn:
+        - { onTransition: PurchaseRequest, when: "Status == WITHDRAWN", next: closeRequest }
+        - { onCreate: RequestNote, via: request, when: "Kind == DECISION", next: end }
+      next: approved
+```
+
+- `onCreate | onUpdate | onTransition: <Entity>` (exactly one per entry) names the event, and `via: <relation>` walks from the event entity to the trigger entity when they differ — both as for [`wait`](/spec/processes#wait-park-the-process-on-a-data-event). `onDelete` is rejected: a deleted record already retires its instance.
+- `when:` — a guard over the **event record**, in the grammar of a trigger's `when` (a seeded name resolves against its relation's nomenclature). An `onUpdate` entry must carry one: without it, any save of the record — the assignee's own edit included — would end the task.
+- `next: <step | end>` — where the flow continues once the task has been ended, routed like a decision branch.
+
+A status set by a `transitions` button or by a workflow step is announced as a transition, not as an update, so an entry that means a status change binds `onTransition`. An ended task leaves every inbox and is never completed. Like `wait`, `endOn` requires the process to declare a `trigger:` and is **fail-soft**: an event that finds no waiting task is a no-op.
+
+::: info Normative
+`endOn` must be accepted on a `userTask` only, as a non-empty list. Each entry must declare exactly one of `onCreate`, `onUpdate` and `onTransition` naming a declared entity, and a `next` naming a declared step or `end`; `onDelete`, an unknown key, and a `via` that breaks the rule of `wait` must be rejected at authoring time, the report naming the step and the entry. An `onUpdate` entry without `when` must be rejected, and so must a process declaring `endOn` without a `trigger:`. A conforming generator must end the task when a matching event concerns the record of the instance while the task waits — withdrawing it from every assignee and candidate, without completing it — and must continue the flow at the entry's `next`. An event that arrives while the task does not wait must not end it, then or on a later pass through the task.
+:::
+
 ### abortOn — cancel the instance on a terminal status
 
 A running process should not outlive its document. `abortOn:` on the process cancels the **whole in-flight instance** — pending user tasks withdrawn, parked waits and armed boundary timers cancelled — the moment the trigger entity **transitions into** any of the listed status ids (the same transition event a [`transitions`](/spec/glue#transitions-guarded-status-flips) button or a workflow status set publishes):
@@ -198,6 +225,31 @@ Every segment of `path` is a **to-one relation** — the first of the trigger en
 
 `fallback` is **required** and names the candidate group. The walk is resolved when the task is reached, not when the process starts — so a relation an earlier step of the same process set is visible — and when it resolves to nobody (a null hop, a missing record, a blank identity) the task is created **unassigned** and the fallback group can still claim it. That is what makes the unresolvable case total: a resolver path can never mint a task nobody can see.
 
+### Separation of duties - nobody approves their own work
+
+A user task whose form offers the `approve` action cannot be claimed or completed by the user who completed another user task of the same process instance - the user who submitted what it approves. `separateFrom:` names the steps it is separated from instead (`separateFrom: submit`, or a list), `separateFrom: []` turns the separation off, and `separateFrom: personal` keeps the record's owner - the trigger entity's `personal:` relation - off the task, for a record that is submitted by being created.
+
+```yaml
+- { name: approve, kind: userTask,
+    args: { assignee: approver, form: ApproveLeave, separateFrom: personal } }
+```
+
+The refused user holds the task's role; the rule refuses this one instance to them. So the refusal is a refused move, not a missing permission, and it says what the user attempted: "You cannot take this task: it is about your own leave request." when they claim it, "You cannot reject your own leave request." when they complete it with `reject` - in their language, the document and the action named by their labels.
+
+::: info Normative
+The refusal MUST be a conflict (409 where the surface is HTTP), not an authorization failure. Its message MUST name what the user attempted - taking the task, or completing it with the action they chose, named by that action's label - and the document the task is about, by its label, and MUST be resolved in the language of the refused request, the labels included. A completion naming no action the task offers MAY be refused in general terms.
+:::
+
+A task that more than one role may decide names them as a list: each name is a candidate group of the task, so a user holding any of the roles may claim it, and nobody needs a third role made for both groups' people. A walk's `fallback` takes the same list.
+
+```yaml
+- { name: review, kind: userTask, args: { assignee: [approver, moduleAdmin], form: ReviewRequest } }
+```
+
+::: info Normative
+An `assignee` - or a walk's `fallback` - may be a list of role names. Each name must become a candidate group of the task, resolved as a single name is, and a user holding any of the roles must be able to claim and complete the task as a user holding a single-name assignee's role can. An empty `assignee` list, and a list entry that is not a role name - `personal`, a relation walk, or a blank - must be reported as authoring errors. The report of a role-literal `assignee` that no `permissions` entry declares must cover each name of the list.
+:::
+
 ### onClaim / onUnclaim - hold the record while its task is claimed
 
 A process started when a document is created reaches its first user task while the document is still in the status it was created in, so a `forbidWhen: "SalesOrder.Status != DRAFT"` on its lines freezes nothing while the approver decides. `onClaim` and `onUnclaim` move the trigger record while the task is claimed:
@@ -212,6 +264,22 @@ A process started when a document is created reaches its first user task while t
 When the task is claimed, by whatever path, the record moves to the `onClaim` value; when it is unclaimed, back to the `onUnclaim` value, and the author can change it again. A task created already assigned counts as claimed from its creation. Each move happens only from the other value, so a task passing from one claimant to another does not move the record, and a record another writer has moved meanwhile is left as it is. The record's lifecycle judges both moves, and a refused move fails the claim. A task that holds its record cannot be completed while nobody has claimed it.
 
 The two are declared together, each `{ setRelationField, value }` on the same to-one relation of the trigger record, with different values (a seeded name or a record id). On the lifecycle status, the lifecycle must declare both edges - here DRAFT to SUBMITTED and back. A task that leaves without completing (a boundary timer, a cancelled instance) does not move the record back.
+
+### stamp - who completed the task, and when, on its record
+
+Nearly every approval wants its decision's author and time on the record it decided - on its page ("approved by, approved at"), in a list, a report or a notification body. `stamp` writes both when the task is completed:
+
+```yaml
+- { name: review, kind: userTask,
+    args: { assignee: approver, form: ReviewRequest,
+            stamp: { by: decidedBy, at: decidedAt } } }
+```
+
+`by` names a string field of the trigger record, which receives the completer's login, or a to-one relation of it to the entity that declares `identity`, which receives the completer's record. `at` names a timestamp field, which receives the moment of completion. Either may stand alone. Both are written as part of the completion, by whatever path it comes, and by the implementation rather than through a form - so the stamped fields can be `readOnly: true`. The stamp does not re-fire update reactions, and a task completed again stamps again.
+
+::: info Normative
+A user task declaring `stamp` MUST, when it is completed by any path and as part of that completion, write the moment of completion into the `at` field and who completed the task into the `by` member of the process's trigger record: the completer's login into a string field, or, into a to-one relation, the record of the identity entity whose identity value is that login. A stamp that cannot be written MUST fail the completion. When no identity record maps to the completer, the relation MUST be left unchanged and the rest of the stamp written. The completer MUST be the one the implementation recorded at completion, never taken from the request's data. A `stamp` that is not a map naming `by`, `at` or both, any other key, a process without a trigger entity, a `by` that is neither a string field nor a to-one relation of the trigger record, a relation whose target declares no `identity`, an `at` that is not a timestamp field of the trigger record, and a `stamp` on a step that is not a user task MUST be reported as authoring errors.
+:::
 
 ## forms
 
@@ -248,6 +316,29 @@ forms:
 A `forms` entry declaring `items:` MUST be refused unless it declares `forEntity`, `items.entity` is a composition child of `forEntity` declared in the same model through a `manyToOne` composition relation, `items.fields` lists at least one field and every entry is a field the child declares itself, and the form is the form of a user task in processes that are all triggered on `forEntity`. A conforming generator MUST render the lines read-only, one column per listed field in order, each value presented as the same field is presented on the form. The rows MUST be the child's rows referencing the task's record, read when the form is opened, and MUST be read with the access of the person opening it, through the same gate that governs reading the child's rows elsewhere: a person who may not read them MUST NOT be shown them, and the form MUST NOT widen that gate. A form declaring no `items:` MUST generate exactly as before.
 :::
 
+### actions — when an action is offered, what it is called
+
+An entry of a form's `actions` is the action's name, or an object that says more about its button:
+
+```yaml
+forms:
+  - name: SendSalesInvoice
+    forEntity: SalesInvoice
+    fields: [number, Customer, SentMethod]
+    editable: [SentMethod]
+    actions:
+      - { name: send, label: Send by e-mail, when: "SentMethod == EMAIL", primary: true }
+      - { name: markAsSent, label: Mark as sent, help: "The invoice was handed over another way; no e-mail goes out." }
+```
+
+`name` is the action, as the bare form is. `label` is the button's caption and `help` one line shown with it; both are translatable texts of the form. `when` is a condition over the form's record, in the [`forbidWhen`](/spec/entities#checks-declarative-validations) grammar (a list is ANDed): while it does not hold, the action and its help line are not shown, and it is evaluated again whenever a value on the form changes, so an `editable` field decides the buttons as it is edited. `primary: true` names the form's primary action, and the form's other completing actions step back.
+
+The condition decides what the form **shows**. The task accepts every action its form declares, so the decisions after the task route each action for every value of the record, and a rule that must hold is a `checks` entry.
+
+::: info Normative
+A `forms[].actions` entry MUST be a name or an object declaring `name`; an object key other than `name`, `label`, `help`, `when` and `primary` MUST be refused. Each `when` term MUST be a `forbidWhen` term that resolves against `forEntity` - a field or a to-one relation, a presence test, or a one-hop `relation.field` that the form lists in `fields` - and a `when` on a form without `forEntity`, a `when` on `close`, and an action declared twice in one form MUST be refused. A conforming generator MUST show an action and its `help` only while its `when` holds against the values the form currently holds, re-evaluating when one changes, and MUST NOT take the condition for a rule: a task MUST accept every action its form declares. `label` and `help` MUST be translatable with the form's other texts. A form whose actions are all names MUST generate exactly as before.
+:::
+
 ## actions — custom buttons
 
 Developer-defined buttons that open a custom page — the escape hatch when a workflow or a generated screen is not enough:
@@ -259,6 +350,12 @@ actions:
     scope: entity            # per-record; 'page' = a whole-view toolbar button
     page: /custom/portal.html
 ```
+
+An action's label is translated in the language of the reader, and so is everything its dialog says: a create-from's or a calling action's description, the caption of its run button, its confirmation, the message it shows on success, and each prompt input's caption, help line and options. A field's `description:` - the help line under the field in the record's form - and the model's own `title` and `description` are translated the same way.
+
+::: info Normative
+Where the generator makes an action's label translatable, a calling action's `confirm`, `description`, `submit` and `success`, each of its prompt inputs' caption and `help`, and its options' captions and help lines MUST be translatable the same way. A field's `description:` shown as a help line MUST be translatable the way the field's label is, and MUST be shown as text. The model's `title` and `description`, where the application shows them, MUST be translatable the same way.
+:::
 
 ## See also
 

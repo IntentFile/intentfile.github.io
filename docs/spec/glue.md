@@ -97,7 +97,11 @@ Add **`attach: print`** and the message carries the record's **own document** �
 
 The **language** of the message: `language:` fixes it; `languageFrom: <relation>.<field>` reads it per record from a one-hop to-one path of the entity the message is about (mutually exclusive with `language:`). Absent both — or when the resolved value is blank — the first entry of the application's configured language set is used at send time. It selects the print template and the language the attached document's own data is read in, both: see [the language of a render](/spec/data#the-language-of-a-render).
 
-It is also the language the message's own **texts** are written in. The authored `subject`, `body` and `html` are the default-language texts: a generator seeds them in the default-language translation catalog, one entry per notify block, and the catalogs of the other languages translate them as they translate a label. A message goes out with the texts of its language where the catalog has them and the authored ones otherwise, its `{placeholder}`s filled after the translation is chosen, so a translation may move them. One file therefore serves a Bulgarian and an English counterparty alike, each reading the cover and the document in their own language - and the language of the person whose action sends the message plays no part. A block without an attachment may declare `language:` / `languageFrom:` too, for its texts alone, under the same rules. The translatable values a placeholder interpolates are read as before: whether they follow the message's language is not settled here.
+It is also the language the message's own **texts** are written in. The authored `subject`, `body` and `html` are the default-language texts: a generator seeds them in the default-language translation catalog, one entry per notify block, and the catalogs of the other languages translate them as they translate a label. A message goes out with the texts of its language where the catalog has them and the authored ones otherwise, its `{placeholder}`s filled after the translation is chosen, so a translation may move them. One file therefore serves a Bulgarian and an English counterparty alike, each reading the cover and the document in their own language - and the language of the person whose action sends the message plays no part. A block without an attachment may declare `language:` / `languageFrom:` too, for its texts alone, under the same rules. The translatable values a placeholder interpolates are read in that language too: the record's own fields, its relations', a fan-out anchor's and an escalation level's, each in its default-language value where it has no translation - so the Bulgarian counterparty reads the status and the country in Bulgarian, whoever moved the record. Who to mail and a schedule's own work are decided before and read as they were. A message about a record deleted since its event is still sent, with the event's values, and with `attach: recordPrint` every row's message is delivered in the language of the anchor's document.
+
+::: info Normative
+A conforming generator MUST read every translatable value a message interpolates - of the record the message is about, its relations, a fan-out's anchor and an escalation level - and the data of its attachment in the language the message is delivered in, never in the language of the person, event or step whose action sends it. A message about a record that no longer exists when it is delivered MUST still be sent, with the values the triggering event carried.
+:::
 
 ::: info Normative
 A generator MUST seed the default-language catalog with every notify block's `subject`, `body` and `html`, keyed per block, and MUST deliver each message in one language: its attachment's where it has one, else the block's `language` / `languageFrom`, else the default language - never the language of the person or event whose action sends it. The texts MUST be the catalog's in that language where the catalog has an entry and the authored ones otherwise, with placeholders resolved after the translation is chosen. `language` / `languageFrom` on a block without `attach` MUST be accepted under the rules that hold with one.
@@ -117,6 +121,32 @@ A generator MUST seed the default-language catalog with every notify block's `su
 
 ::: tip Failure semantics, per call site
 A recipient that resolves to no address is a **no-op** — recorded and skipped, so a record with nobody to notify never stalls a flow. A `transitions[].notify` can never fail its transition: the status flip is the contract and is already applied when the message is attempted, so a delivery failure is recorded and the transition still succeeds. A sending process step, whose whole purpose *is* the message, fails instead — so the platform's own retry applies.
+:::
+
+### One look for every message: `mailLayouts`
+
+The messages of one application usually share a look - a header, a card around the content, a footer saying why the recipient gets the mail. That look is declared once, as a named layout with a `{content}` slot for the block's own text, and every notify block takes it:
+
+```yaml
+mailLayout: standard                 # the default every notify block takes
+mailLayouts:
+  - name: standard
+    html: |
+      <table><tr><td class="header">Acme</td></tr>
+      <tr><td>{content}</td></tr>
+      <tr><td class="footer">You get this e-mail because you placed a request.</td></tr></table>
+    body: |
+      {content}
+
+      -- Acme
+```
+
+`mailLayouts` is a top-level list. A notify block names a layout with `layout: <name>`; without the key it takes the top-level `mailLayout` default, and `layout: none` keeps it out of that default. The block's `html` goes in the layout's `html` slot and its `body` in the layout's `body` slot; `subject` is never wrapped.
+
+::: info Normative
+A layout has a `name` and at least one of `html` and `body`; each of them MUST be a non-blank string carrying `{content}` exactly once. A layout without either, a duplicate name, the name `none`, and a key other than `name`, `html` and `body` MUST be rejected, as MUST a `layout` or a `mailLayout` naming no declared layout.
+
+The message of a block that takes a layout is the layout's `html` with `{content}` replaced by the block's `html`, and the layout's `body` with `{content}` replaced by the block's `body`. A part the block does not declare MUST stay absent - a layout MUST NOT give a block an `html` form it did not write - and a part the layout does not declare is the block's as written. The wrapped text is the message's text for every rule of the block: its placeholders, the layout's own included, resolve and are escaped exactly as the block's, and it is what is translated. A model declaring no `mailLayouts` MUST generate as before.
 :::
 
 ### Links back to the application: `{recordUrl}`, `{inboxUrl}`, `{appUrl}`
@@ -162,10 +192,34 @@ Inside a [`forEach`](#one-message-per-related-row-foreach) fan-out `{recordUrl}`
           next: end
 ```
 
-Bind the block to a step after the one that mints the copy, or to a transition that follows it: before the copy exists no link can be made, and the message is not sent.
+Bind the block to a step after the one that mints the copy, or to a transition that follows it: before the copy exists no link can be made, and the message is not sent. A message that is not sent leaves no live link behind: the link created for it is revoked, so a retried block never accumulates links that nobody received.
 
 ::: info Normative
-`{shareUrl}` MUST be refused at parse time on a notify block whose record's entity declares no `share:`, in a `subject`, inside a `forEach`, and on a `schedules[].notify` whose source is cross-model. When the message is sent, after its recipient is resolved, the implementation MUST create one share link to the record's issued copy under the rules a user's link is created under — the `when` state, a stored copy, the tenant's switch and its cap, the declared `expiresAfterDays` — record the application as its creator with the sending block named, and put the link's absolute URL, built on the configured external address of the application, in its place. When no link can be created the message MUST NOT be sent, and the failure MUST follow the block's delivery contract — `outcome:` and `onNotifyFailed` as for a failed delivery. A message with nobody to send to MUST NOT create a link. An implementation MUST NOT log the URL.
+`{shareUrl}` MUST be refused at parse time on a notify block whose record's entity declares no `share:`, in a `subject`, inside a `forEach`, and on a `schedules[].notify` whose source is cross-model. When the message is sent, after its recipient is resolved, the implementation MUST create one share link to the record's issued copy under the rules a user's link is created under — the `when` state, a stored copy, the tenant's switch and its cap, the declared `expiresAfterDays` — record the application as its creator with the sending block named, and put the link's absolute URL, built on the configured external address of the application, in its place. When no link can be created the message MUST NOT be sent, and the failure MUST follow the block's delivery contract — `outcome:` and `onNotifyFailed` as for a failed delivery. A message with nobody to send to MUST NOT create a link. When a link was created for a message that is then not sent — its delivery fails, or building the message after the link was created fails — the implementation MUST revoke that link, recording the application as revoking it with the sending block named. A link whose message was delivered MUST NOT be revoked for a failure after the delivery. An implementation MUST NOT log the URL.
+:::
+
+### A line that depends on the record: `{#if}`
+
+A message often has a sentence that applies only sometimes - the reason of a decline, a note that may be empty, a sentence for one status. A notify text says so with a block:
+
+```yaml
+    notify:
+      to: requestedBy
+      subject: "Request {number}{#if urgent} (urgent){/if}"
+      body: |
+        Your request {number} was declined.
+        {#if declineReason}Reason: {declineReason}{/if}
+        {#if Status == APPROVED}It is on its way.{/if}
+```
+
+The condition is a path a placeholder of the block may read, which holds when its value is set, or the one comparison an `event.when` guard takes. A block alone on its line takes the line with it when it is left out. There is no `else`: the other case is a second block with the negated condition.
+
+::: info Normative
+A `subject`, `body` or `html` MAY contain blocks `{#if <condition>}...{/if}`. A block MUST be closed, MUST NOT contain another block, and `#if` MUST be its only directive; a text breaking any of these MUST be rejected at parse time. The condition MUST be either a path that a `{placeholder}` of the same block may read - which holds when its value is set: not null, a text that is not blank, a boolean that is `true` - or one comparison `<Property> ==|!= <literal>` over a property of the record itself, validated and typed as an `event.when` term is, a seeded relation's row named by its `name` as a status is; a condition that does not resolve MUST be rejected at parse time.
+:::
+
+::: info Normative
+An implementation MUST keep a block's content when its condition holds and MUST leave it out otherwise; a block that is the only content of its line MUST take that line, line end included, with it when left out. The blocks MUST be decided before any value is interpolated, so that an interpolated value cannot open or close a block. A translation of the text MUST keep each condition as authored. A `{placeholder}` whose value is empty - no value, or a relation that is not set - MUST be interpolated as the empty string, in every part of the message.
 :::
 
 ### One message per related row: `forEach`
@@ -226,7 +280,7 @@ processes:
 
 ## schedules
 
-Cron reminders / cleanups — query an entity and act per matching row. Exactly one of `notify` or `generate` per row.
+Cron reminders / cleanups — query an entity and act per matching row: `notify`, `generate`, or a hand-written [`delegate`](#delegate-a-clock-for-hand-written-code).
 
 ```yaml
 schedules:
@@ -241,6 +295,46 @@ schedules:
       body: "This order is stale."
       # the full notify block applies here: attach: print for the row's document, forEach to fan out
 ```
+
+### Bounding a tick — `batch`
+
+A schedule's tick handles every row its `where` selects. When that selection grows with the data - a
+dunning run, recurring documents, a reminder per open document - one tick grows with it, and holds
+the scheduler for its whole length. `batch:` bounds the tick:
+
+```yaml
+schedules:
+  - name: overdue-reminders
+    cron: "0 0 8 ? * MON"
+    entity: Invoice
+    batch: 200                       # at most 200 rows a tick
+    where:
+      - { field: dueDate, op: lt, value: CURRENT_DATE }
+    generate:
+      to: Reminder
+      unique: [Invoice, Level]       # a row met again is a no-op
+      map: { Invoice: id }
+    notify: { to: "{customer.email}", subject: "Reminder for invoice {number}", attach: print }
+```
+
+A tick handles at most `batch` rows of the selection, in ascending order of the source's key. A tick
+that handled a full batch is followed, about a minute later and in the same tenant, by a tick that
+handles the next batch after the last key the previous one handled, and so on until a tick selects
+fewer rows than `batch`. The rows a pass has handled are still selected (an overdue invoice is still
+overdue), which is why a following tick continues after a key rather than selecting the first batch
+again. A tick started by the schedule's `cron` always begins a new pass at the first key, so a schedule
+that declares `batch:` SHOULD declare a `generate.unique:` key, which makes a row met again a no-op.
+
+::: info Normative
+`batch` MUST be a positive integer and MUST be refused on a schedule with a `delegate`, which owns
+its own iteration. A conforming generator MUST handle at most `batch` rows in one tick, selected in
+ascending order of the source's key, and MUST continue an unfinished pass with following ticks that
+select after the last key handled, until a tick selects fewer than `batch` rows; a tick of one
+tenant MUST NOT overlap another tick of the same schedule in that tenant. It MUST keep the position
+of a pass durably, per schedule and tenant, so that a restart resumes the pass after the last key
+handled and every instance of the application continues the same pass; two instances MUST NOT
+handle the same batch of one pass. A schedule without `batch` MUST behave as before.
+:::
 
 ### A `where` value relative to now — the staleness sweep
 
@@ -366,6 +460,34 @@ schedules:
 
 - A cross-model source supports the **`generate`** action only. `notify` needs the source's relation metadata, which only a local entity carries, and is rejected.
 - Validation splits the same way relations do: that `model:` names a declared `uses:` alias is checked when the intent is parsed; the source entity's existence and every `where` / `map` / `match` field reference are checked when the model is generated, against the owner model. An unresolvable owner or a mistyped field drops that schedule with a warning — never generated code that cannot compile.
+
+### delegate — a clock for hand-written code
+
+Some work on a clock is neither a message nor a record: a sweep that reads another system and writes what it found, a poll. The schedule still declares the clock — and, when the work is per record, which records — and hands the work to a hand-written handler named by `delegate`, the same kind of handler a [service task's `delegate`](/spec/processes#service-tasks) names:
+
+```yaml
+schedules:
+  - name: reviewStateSweep
+    cron: "@config:REVIEW_SWEEP_CRON"              # the deployment's cron, read when the job is registered
+    entity: PurchaseRequest
+    where:
+      - { field: status, op: eq, value: WAITING }
+    delegate: custom.requests.ReviewStateSweep     # called once per matching row
+
+  - name: exchangeRatePoll
+    cron: "0 0 6 * * ?"
+    delegate: custom.rates.ExchangeRatePoll        # no entity: called once per firing
+```
+
+With an `entity` the handler is called once for every row the schedule selects — by the same `where` conditions and moments, and through the same `model:` alias for a cross-model source, as a `notify` or `generate` schedule. Without an `entity` it is called once per firing. A row the handler fails on is logged with its key and the tick goes on with the next row; the handler decides what commits together.
+
+The `cron` of **any** schedule may be `@config:KEY`, as a notify recipient may: how often a sweep runs is usually the deployment's decision, not the model's.
+
+::: info Normative
+A `delegate` MUST be a qualified name, and it MUST be the schedule's only action: a conforming generator MUST reject it combined with `notify`, `generate` or `escalate`, and MUST reject `where` on a schedule without `entity`. With an `entity`, the generated job MUST hand each selected row to the handler in its own attempt: a row the handler fails on MUST be logged with the row's key and counted, and MUST NOT stop the rows after it; the tick MUST report the rows handled and the rows that failed. Without an `entity`, the handler MUST be called exactly once per firing. The job MUST NOT open a unit of work around a call. A generator that scaffolds a missing handler MUST write it at most once and never overwrite it.
+
+A `cron` beginning with `@config:` names a configuration key, which MUST be read when the job is registered and used as the deployment wrote it — neither translated nor validated at generation. An empty key MUST be rejected at generation; a key that is unset when the job is registered MUST leave the job unscheduled and MUST be reported naming the key.
+:::
 
 ## integrations — outbound HTTP
 
@@ -552,6 +674,7 @@ An import offers an **upload** to the users who may write the entity's rows, and
 - **Whole or nothing.** Every record is read and converted, and the `duplicateKey` checked against the rows already imported and against the file's other records, before any row is written — and then all of them are written in one transaction. An unreadable value rejects the file; a repeated key refuses it as a duplicate; either way nothing is written, so importing the same statement twice is harmless.
 - **Strict reading.** Bytes that are not valid in the declared encoding reject the file rather than being replaced, and a number using a separator the rules do not declare rejects it rather than being guessed.
 - **A ledger.** Every attempt — imported, duplicate or rejected — is recorded against the entity: the file's name and checksum, the number of records written, the outcome and its reason, who and when.
+- **Every refusal is in the reader's language.** A file that cannot be read, a record or a value of it that cannot be read, and a duplicate are each refused with a sentence in the language of the request, the translation key and its parameters beside the text — first that nothing was written, then why, in words the person can act on: the record named by its position in the file, a column by its name, the value as the file holds it, a duplicate's key fields by their translated labels. A failure's own technical text never reaches the sentence.
 - **A hook after the import.** Rules that act on the imported rows — matching statement lines to open invoices — are logic, not intent: a conforming generator offers an extension point called with the rows once they are committed, whose failure does not undo the import.
 
 An import fills **fields only**: its target is an entity of the same model that is not a composition child and has no required to-one relation; `map` names fields (never the generated primary key) and covers every required field without a default; `duplicateKey` lists mapped fields. Each of these is an error at generation, not at the first upload.
@@ -636,6 +759,8 @@ exports:
 
 A field takes its value from exactly one of `from:` — a field of the source, a one-hop `relation.field`, or a total over the rows, `sum(x)` / `count()` — `literal:` or `param:`, and says how it is written: a decimal `scale` (with a `decimalSeparator`, empty for an implied point), a date `pattern`, and for a positional file its `width`, `align`, `pad` and whether a longer value is `truncate`d. A delimited file takes a `delimiter`, a `quote` and `quoting: minimal | all`; an XML document a `root`, an `element` per record and a `name` (or `attribute: true`) per field.
 
+A delimited field may decide its own quoting with `quote: true` (every present value quoted) or `quote: false` (quoted only when it must be), whatever the export's `quoting` says. One record can then carry text in quotes and numbers bare, as an authority's file often requires. A quote character inside a quoted value is doubled. A positional or delimited export may also declare `endOfFile:`, text written once after the last record's line ending, such as the CTRL+Z an authority's file must end with (`endOfFile: "\x1A"`, a YAML escape in double quotes).
+
 Over a **report**, a field names one of the report's declared dimensions or measures exactly as the report declares it, a total over a measure is a sum of it (`sum(sum(taxBase))`), and a parameter names one of the report's own parameters. Over an **entity**, a parameter filters a field by `op` (`eq` `ne` `gt` `ge` `lt` `le`), and `orderBy` fixes the order of the rows.
 
 An export is offered two ways — as a **download** that answers the file, and as a function a scheduled job or extension code calls — and **every run is recorded on the ledger**: which export, its parameters, the stored file, a checksum of it, how many rows it wrote, who ran it and when, and how it ended.
@@ -645,10 +770,18 @@ Every reference an export makes — a field, a hop, a report column, a parameter
 
 Nothing is written approximately. A value wider than its positional field (unless the field truncates), a character the declared encoding cannot represent, or one the format does not allow MUST fail the run rather than be replaced, shifted or dropped — a filing with a silently substituted character is rejected by its recipient long after the run reported success.
 
-A run that fails MUST be recorded on the ledger with its reason, and its file MUST NOT remain stored. A run refused for a missing or unreadable parameter fails before anything is produced and records nothing.
+A run that fails MUST be recorded on the ledger with its reason, and its file MUST NOT remain stored; it is answered as a conflict (409 over HTTP): the data refuses the run, and its owner can fix the data and run it again. A run refused for a missing or unreadable parameter fails before anything is produced and records nothing.
+
+Every refusal of an export — a missing or unreadable parameter, a run that fails — MUST be a sentence in the language of the request, naming the record by its position in the file and the field by its name, and MUST NOT carry a failure's own technical text. The ledger records the reason as that request read it.
 
 The rows of an entity source MUST be written in a deterministic order: the declared `orderBy`, or the primary key.
+
+An export's rows, and every value it reads through a relation, MUST be read without a translation unless the export declares `languages:`, whoever or whatever runs it. A run of an export declaring `languages:` MUST be written in the language it names — the first declared when it names none — and never in the language of whoever runs it; a language outside the list MUST be refused before anything runs and record nothing.
+
+A field's `quote` MUST override the export's `quoting` for that field. Under `quote: false`, a value holding the delimiter, the quote character, a carriage return or a line feed MUST still be quoted. A quote character inside a quoted value MUST be doubled, and an absent value MUST be written empty. `endOfFile` MUST be written exactly once, after the line ending of the last record, including when no record was written. It MUST NOT be quoted, MUST NOT be followed by a line ending, and MUST be in the export's encoding, which the run's checksum covers. `quote` outside a delimited export, `quote: true` where the export's `quote` is empty, and an `endOfFile` that is empty, declared on an XML export, or not representable in the encoding MUST be rejected as authoring errors.
 :::
+
+**The file's language is the export's.** A file for another system is a contract, so a `multilingual` source is written in its base values, whoever runs the export — a person working in another language, a scheduled job or extension code. `languages: [bg, en]`, each one of the model's `languages:`, lets a run choose: the download's `language` query parameter or the `language` argument of the function, the first by default. The ledger records each run's language, and `fileName:` may carry `{language}`. Declared on an export that writes nothing translated, `languages:` is an authoring error — every language would write the same file. One run writes one file in one language.
 
 Who may run an export is an ordinary [permission](/spec/surfaces#permissions) on its name, read access being the right to obtain the file.
 
@@ -672,9 +805,21 @@ Roll-ups are recompute-on-event (self-healing), so they are **eventually consist
 
 Every roll-up recomputes on the child's **create, update and delete**, whatever its `op` reduces the children to - the event set belongs to the construct, not to the aggregation. The update pass is what a plain counter needs most: a child changes parents by an ordinary edit of its own parent relation. Moving a child to another parent - an edit of its `via` relation and nothing else - leaves BOTH parents right: the parent that received the child recomputes, and so does the parent it left, which does not go on counting a child that is no longer its own. That holds however the relation was written, including by a process step's field setter or a task form, which write one column and raise no ordinary change event.
 
+The capacity check holds for the child that LEAVES a parent as well as for the one that enters it. A cash desk whose opening of 100 funds payments through a receipt of 50 (an outflow of -50) has paid out 140 of 100 the moment that receipt is deleted or moved to another desk - the very effect lowering the receipt to 0 is refused for. Only a removal that moves the sum towards the ceiling is refused: a negative amount taken out. Taking a payment out lowers the sum and always goes through, and a child deleted together with its parent is never refused, since the whole set goes with it.
+
+::: info Normative
+A capacity check not gated by `guardAt:` MUST also hold for a child that leaves its parent - deleted, deleted together with a record that owns it, or moved to another parent: when the child counts in that parent, its amount is negative and the sum of the children left exceeds the capacity, the delete or the move MUST be refused with the refusal the check defines - `{sum}` the total with the child, `{requested}` what taking it out adds - decided together with the removal, and MUST write nothing. A child whose amount is zero or positive MUST NOT be refused for leaving, nor a child deleted together with its parent. A check gated by `guardAt:` is not evaluated on a removal.
+:::
+
 The parent may be owned by **another model**. When the roll-up's `via` relation is a cross-model reference, the child stays local - it owns the event that drives the recompute - while the parent's coordinates come from the owner's model, so a time-tracking model can maintain an `actualHours` total on a project the projects model owns. The referenced model must be declared in `uses`, and the parent's `field`, `capacity` and `balance` are validated against the owner's model at generation time; an unresolvable roll-up is reported rather than dropped silently.
 
 `capacity` and `balance` work on a cross-model parent, overdraw check included: the capacity is read off the parent, the balance is written alongside the sum, and the check that refuses a child row overdrawing the parent belongs to the child, which is local on this direction. That is what lets both sides of an n:m allocation be guarded from the module that owns the link rows - an invoice cannot be paid past its payable, and the payment it is paid from cannot be applied past its amount. A `balance` declared without a `capacity` is refused (the balance is `capacity - sum`). Only `status` stays local-only: it moves the parent through the owner's own status values.
+
+A child amount that fits its own column can still take its parent's total past the bound of the parent's column. The child is refused before anything is stored, whichever way the total is kept, and the refusal names the field the way the reader sees it.
+
+::: info Normative
+A child write whose parent total would exceed the bound of the parent's column MUST be refused with a validation outcome (400 where the surface is HTTP) naming the field by its label in the language of the refused request, the value it would become and the largest value the column holds - not by the entity's or the field's identifier - and MUST store nothing: a document item and its master's recalculated totals are one unit of work, and a `sum` roll-up onto a local parent is pre-checked on the child's write, `where` applied and the incoming row counted. A cross-model parent is not pre-checked.
+:::
 
 ### Which children count — `where:`
 
@@ -768,6 +913,16 @@ A conforming generator MUST run the document-side allocation when the settled do
 :::
 
 Allocation is eventually consistent, not transactionally exact, under concurrency — like every other recompute-on-event construct here.
+
+### When a document moves to another payer
+
+A document can be corrected after it was settled, for example an invoice re-filed under another customer. The money of the payer it no longer belongs to is given back, and the money of the payer it now belongs to settles it. An allocation from a payment that still matches the document is kept, and an edit that moves no `match` relation changes nothing, so an allocation a person removed by hand is not put back by an unrelated edit.
+
+::: info Normative
+A conforming generator MUST run the following when a change of the settled document changes the value of one of its `match` relations. It MUST release every allocation the document holds through the `junction` from a payment that no longer matches the document on every `match` relation, from the most recently created allocation first, as ordinary junction writes, so that the document's `paid` roll-up follows the release. It MUST then run the document-side allocation by the same rules as when the document became payable: payments in `order`, matched on `match` against the document as it now stands, each contributing its unallocated balance, up to the document's open amount, while the document is in one of `payableStatuses`. An allocation from a payment that still matches MUST be kept. A change that moves no `match` relation MUST NOT trigger it. A repeated run MUST leave the allocation unchanged.
+:::
+
+The status is read when the run happens: a document whose `paid` roll-up holds it in a paid status outside `payableStatuses` is released, but not settled again in the same run; the next run that reaches it, such as the new payer's next payment, settles it. The released money stays on account and is not spread onto the former payer's other open documents. A change that lowers the `total` below the amounts already allocated is not covered.
 
 ## expansions — child rows from a date span
 
@@ -870,11 +1025,13 @@ With it, an unqualified row refuses the whole create-from with the authored mess
 
 **Every refusal of a create-from is in the reader's language.** A run refused — no row qualifying the rule, an unqualified row under `refuse:`, a required `prompt:` input left empty, a source line the target refuses, a report value the target cannot hold — answers like a check message: resolved for the reader's language, the action and the entities named by their translated labels, the translation key and its parameters beside the text. The authored `refuse:` message is a translation entry of the model too, so a language translates it like any check message; an empty required input is refused as the value of that one field, so the dialog marks it. An entity owned by another model is named by its default-language label. Specified by [proposal 0148](https://github.com/IntentFile/intent-specification/pull/242); reference implementation [eclipse-dirigible/dirigible#8677](https://github.com/eclipse-dirigible/dirigible/pull/8677).
 
+**A refusal names a record by its label.** Where a refusal of a create-from or of its undo names a record — the document a second run is refused over, a document already reversed and the reversal that reversed it, a document whose status its reversal does not accept, a source line the target refused, a source record a report-driven run reads a value from — it names it by its label: the field a reference to its entity is labelled by, a document's number (`function: DocumentTitle`) where the entity declares one. A record of an entity with no such field, or with that field empty, is named by its key. The sentences and their keys are unchanged; only the value naming the record is. Specified by [proposal 0252](https://github.com/IntentFile/intent-specification/pull/348).
+
 The rule belongs to the mirror form of `items:`. The computed form — `items` as a list of synthetic lines over the source record — has no source rows to select from and guards each line with its own `when` cell. An `items` block that declares no `where:` behaves exactly as it did.
 
 ### Consumed rows — `backLink:`
 
-Pass-through items are billed by a create-from: the billable expense lines of a project, its unbilled timesheet days, the materials a job consumed. Each row must reach the customer's invoice exactly once — but the mirror form never writes the rows it reads, so a second run selected them again, and a `billed eq false` rule had nobody to flip the flag. `backLink:` names a to-one of the items `from:` entity to the target, and each row that becomes a line is marked with the document it became a line of:
+Pass-through items are billed by a create-from: the billable expense lines of a project, its unbilled timesheet days, the materials a job consumed. Each row must reach the customer's invoice exactly once — but the mirror form never writes the rows it reads, so a second run selected them again, and a `billed eq false` rule had nobody to flip the flag. `backLink:` names a to-one of the items `from:` entity to the target, and each row that becomes a line is marked with the document it became a line of. The items `map:` also copies the row's key onto the line, so each line says which row it carries:
 
 ```yaml
 generates:
@@ -888,15 +1045,15 @@ generates:
       where:
         - { field: billable, op: eq, value: true }
       backLink: BilledInvoice      # { name: BilledInvoice, kind: manyToOne, to: Invoice, whenTargetDeleted: nullify }
-      map: { name: description, amount: amount }
+      map: { name: description, amount: amount, ExpenseClaimItem: id }   # the row this line carries
 ```
 
 The mark is written in the same unit as the invoice and its lines, so a refused run leaves every row unmarked. A marked row is never selected again — it needs no `where:` condition of its own, and `refuse:` does not count it as unqualified — so a run that finds nothing left is refused like any run no row qualifies for, instead of creating an empty invoice. Two runs on the same source take turns.
 
-What deleting the generated document does to the marks is the relation's own [`whenTargetDeleted`](/spec/relations): `nullify` frees the rows for the next run, the default `restrict` refuses the delete while a row is marked. A document that is voided rather than deleted keeps its marks.
+A row stays consumed only while a line carries it. What deleting the generated document does to the marks is the relation's own [`whenTargetDeleted`](/spec/relations), and deleting one line does the same to the one row it carries: `nullify` frees the row for the next run, the default `restrict` refuses the delete while a row is marked. A `cascade` or `keep` mark is left to the document's delete. A document that is voided rather than deleted keeps its marks.
 
 ::: info Normative
-Every source row that becomes a target line MUST have its `backLink` relation set to the created target, in the same unit of work as the target and its lines; a refused generation MUST leave every row unmarked. A row whose `backLink` holds a value MUST NOT become a line and MUST NOT be counted as unqualified by `refuse`. A generation that finds no unmarked row satisfying `where` MUST be refused as a rule that qualifies no row is. Concurrent generations from the same source MUST NOT both select the same unmarked row. The mark MUST be written regardless of the row's user-facing immutability. A `backLink` that is not a non-composition `manyToOne` or `oneToOne` of the items `from` entity to the create-from's `to` entity in the model its `uses` names, and a `backLink` on items read from a report, MUST be reported as authoring errors.
+Every source row that becomes a target line MUST have its `backLink` relation set to the created target, in the same unit of work as the target and its lines; a refused generation MUST leave every row unmarked. A row whose `backLink` holds a value MUST NOT become a line and MUST NOT be counted as unqualified by `refuse`. A generation that finds no unmarked row satisfying `where` MUST be refused as a rule that qualifies no row is. Concurrent generations from the same source MUST NOT both select the same unmarked row. The mark MUST be written regardless of the row's user-facing immutability. When the items `from` entity belongs to the create-from's own model, deleting a line MUST apply the `backLink` relation's `whenTargetDeleted` to the row whose key the line carries, when that row is marked with the line's document, in the same unit of work as the delete: `nullify` MUST clear the mark, and `restrict` MUST refuse the delete. A `backLink` that is not a non-composition `manyToOne` or `oneToOne` of the items `from` entity to the create-from's `to` entity in the model its `uses` names, a `backLink` whose items `map` copies the key of an items `from` entity of the create-from's own model onto no line property, and a `backLink` on items read from a report, MUST be reported as authoring errors.
 :::
 
 ### Lines read from a report — `fromReport:` and `undo:`
@@ -957,7 +1114,7 @@ generates:
 `parameters:` and `where:` read the report as in items mode. `map:` reads the report's columns, `defaults:` sets literals, and `backReference:` names the record's relation to the source - written on every record, never mapped. `undo: delete` adds an undo action on the source. A settled document nets to nothing - its closing debit and credit are equal - so `closingBalance ne 0` leaves it out, and the net columns carry each open one forward on the side it stands on.
 
 ::: info Normative
-`backReference` MUST name a to-one relation of the target to the source, MUST NOT be mapped, and every generated record MUST carry the source in it. The report MUST be run with the source record's values as in items mode; each qualifying row MUST become one record, its amounts written as the exact decimal their properties hold, or the run refused. The records of one run MUST be written as one unit, every refusal decided before the first is written, and a run in which no row qualifies MUST be refused. A run MUST be refused while any record of the target back-references the source; two concurrent runs for one source MUST NOT both succeed. `undo: delete` MUST delete, as one unit and through the target's own rules, exactly the records that back-reference the source, and MUST refuse when there is none. `fromReport` MUST NOT be combined with `items`, `prompt`, `link`, `sourceStatus`, an `event:` trigger, or a source or target owned by another model, and `undo: reverse` in rows mode MUST be reported as an authoring error.
+`backReference` MUST name a to-one relation of the target to the source, MUST NOT be mapped, and every generated record MUST carry the source in it. The report MUST be run with the source record's values as in items mode; each qualifying row MUST become one record, its amounts written as the exact decimal their properties hold, or the run refused. A refusal of a cell MUST name its column by the label the report shows for it, in the reader's language, never by the column's alias ([proposal 0253](https://github.com/IntentFile/intent-specification/pull/349)). The records of one run MUST be written as one unit, every refusal decided before the first is written, and a run in which no row qualifies MUST be refused. A run MUST be refused while any record of the target back-references the source; two concurrent runs for one source MUST NOT both succeed. `undo: delete` MUST delete, as one unit and through the target's own rules, exactly the records that back-reference the source, and MUST refuse when there is none. `fromReport` MUST NOT be combined with `items`, `prompt`, `link`, `sourceStatus`, an `event:` trigger, or a source or target owned by another model, and `undo: reverse` in rows mode MUST be reported as an authoring error.
 :::
 
 ### Recorded from the document it settles — `prompt:` and `link:`
@@ -989,9 +1146,36 @@ generates:
 The target, its lines and the link row MUST be written as one unit: either all of them become durable or none does. The link row MUST be written through the link entity's own layer, so every rule that layer enforces holds for it, and a refusal of the link row MUST leave no target behind. Consumers of the target's creation MUST observe the link row: the target's creation event MUST NOT be delivered before the unit is durable.
 
 An input left empty whose entry declares `default:` MUST take the source property's value, wherever the action is invoked from; a required input with a default is satisfied by it.
+
+A prompt answer that is not of its field's type — text that is no number for a number field, a fraction for a whole number or a to-one's key, a value that is no ISO date for a date, an object or a list for any field — MUST be refused with a validation error naming that input, before anything is written.
 :::
 
 Without the shared unit the two writes race whatever reacts to the target. A [settlement](#settlements-payment-allocation) spreads a newly created payment over the payer's open invoices, oldest first: a payment recorded on the second invoice and allocated to it by a separate write lands on the first, and the allocation the clerk meant is then refused. Written as one unit, the settlement sees a payment with nothing left to allocate and leaves it where it was recorded.
+
+### The dialog says what the action does — `description:`, `submit:`, `help:`
+
+A create-from's dialog — the input form of its `prompt:`, or the plain confirmation of one without a prompt — shows the action's label and its inputs. It may also say what the action does, caption its run button and explain its inputs:
+
+```yaml
+generates:
+  - name: record-callback
+    from: Ticket
+    to: Callback
+    label: Record Callback
+    description: "Records that {Customer} was called back about ticket {number}. No e-mail is sent."
+    submit: Record
+    map: { Ticket: id }
+    prompt:
+      - { field: outcome, required: true, help: "What the customer said, in a sentence." }
+```
+
+- `description:` is one paragraph under the dialog's title, in the input form of a prompted create-from and in the confirmation of one without a prompt. It may name properties of the record the button was pressed on as `{property}`: a field, a to-one relation (shown by its target's display text), the name a `label:` generates, or a collection path the entity's `list:` shows.
+- `submit:` is the caption of the dialog's run button.
+- `help:` on a prompt entry is one line under that input's control.
+
+::: info Normative
+A `{property}` in `description` MUST name a property of the entity whose view shows the button, and MUST be reported as an authoring error when it names none, when the action has `scope: page`, and when the source is owned by another model. `description`, `submit` and a prompt entry's `help` MUST be reported as authoring errors on a create-from declaring `button: false`, and `help` MUST be reported on a transition's prompt entry. A conforming generator MUST show the description in both dialogs with each placeholder replaced by the record's value — a to-one by its target's display text, a property the record does not carry by nothing — and MUST show `submit` as the run button's caption and `help` under its input. Where the generator makes an action's label translatable, the three texts MUST be translatable the same way. The keys MUST NOT change the request the dialog sends or what the create-from writes, and a create-from declaring none of them MUST generate exactly as before.
+:::
 
 ### Event-driven creation — `event:`
 
@@ -1102,10 +1286,12 @@ generates:
 Retiring the invoice returns the proforma to APPROVED. That is a real transition of the proforma, announced on the source's transition channel like any other, so the ordinary trigger re-fires, the guard steps over the retired invoice, and the replacement is minted. The reissue is the **ordinary path**, not a second creation route with semantics of its own — and nothing new declares what "retired" means: it is the same classification the guard reads, asked from the other end.
 
 ::: info Normative
-`sourceStatusOnRetire` requires an `event` to re-fire and `sourceStatus`, of which it is the inverse, and must name a different status — a write that leaves the status where it stands is not a transition and announces nothing. It must be rejected on a rule triggered only by a button, which carries no guard, so nothing blocks a replacement and the button is already the reissue; on an appending rule, which likewise frees no slot; and wherever the target's retirement cannot be recognised: a target with no status relation, or a nomenclature with no `cancelled` or `void` classification. When a target of this rule becomes retired and the source still stands at `sourceStatus`, the source must be moved to `sourceStatusOnRetire` and that move announced on the source's transition channel; only the status may be written, and the retired target must be left exactly as it is. When the source stands anywhere else, nothing happens. The move is a transition, so where the source declares a lifecycle the edge from `sourceStatus` to it must be declared. A file that declares no `sourceStatusOnRetire` regenerates unchanged.
+`sourceStatusOnRetire` requires an `event` to re-fire and `sourceStatus`, of which it is the inverse, and must name a different status — a write that leaves the status where it stands is not a transition and announces nothing. It must be rejected on a rule triggered only by a button, which carries no guard, so nothing blocks a replacement and the button is already the reissue; on an appending rule, which likewise frees no slot; and wherever the target's retirement cannot be recognised: a target with no status relation, or a nomenclature with no `cancelled` or `void` classification. When a target of this rule becomes retired and the source still stands at `sourceStatus`, the source must be moved to `sourceStatusOnRetire` and that move announced on the source's transition channel; only the status may be written, and the retired target must be left exactly as it is. A target of this rule that is deleted must be treated as retired: the source must be moved under the same conditions, no other target of it still counting, in the same unit of work as the delete, and a delete that is refused must leave the source unchanged. When the source stands anywhere else, nothing happens. The move is a transition, so where the source declares a lifecycle the edge from `sourceStatus` to it must be declared. A file that declares no `sourceStatusOnRetire` regenerates unchanged.
 :::
 
 Two conditions make the reopen idempotent without a marker of its own. The source must still stand at `sourceStatus`, so a source that has travelled further down its own lifecycle is not dragged back. And no target of that source may still count — the at-most-once guard asked from this end. The second is the one that closes redelivery: delivery is at-least-once, so a retirement can arrive again after the replacement already exists, and by then the source is standing at `sourceStatus` once more. The reopen runs exactly when a creation would be allowed through.
+
+A deleted target returns the source as a retired one does: a draft deleted is the document that never existed, and `sourceStatusOnRetire` names where the source stood before it. Without it, neither a retirement nor a delete moves the source back.
 
 Whether a replacement follows immediately is decided by the trigger's own `when:`, not by the reopen — which only publishes the transition. Return the source to the status the trigger qualifies on and the reissue is immediate; return it to an earlier one (a draft, for correction) and it waits for a person to move it forward again.
 
@@ -1207,6 +1393,28 @@ A copy is part of the record, not a correction made to it afterwards. It is made
 
 **Normative.** A copy is written only when exactly one row covers, field by field, and MUST NOT replace a value the record carries — a typed value, a value a create-from copied, or a field's declared default. Both sides of a pair MUST be plain fields of the same declared type. A copy MUST be made on the write the lookup's event names — the create for `onCreate`, the update for `onUpdate` — when the `when` guard holds, after the record's declared defaults and before its calculated fields and checks are evaluated. A generated form that pre-fills a copied field from its `dependsOn` MUST instead show the value the lookup would copy for the record as the form holds it, falling back to the `dependsOn` value when the lookup reports `notFound` or `ambiguous`.
 
+### asOf — a dated series
+
+A register can also be a **dated series** rather than a set of periods: one exchange rate per currency per publication day, a price change, a tax-rate change. Each row takes effect on its date and stands until a newer row replaces it, so it has no end of its own. Declared with `start` alone every older row would be open-ended and every lookup `ambiguous`; with a hand-kept `end`, a record dated on a day with no row would be `notFound`. `asOf: true` takes the newest row on or before the record's date:
+
+```yaml
+resolves:
+  - name: invoiceRate
+    event: { onCreate: SalesInvoice }
+    set: currencyRate
+    from: CurrencyRate
+    match: { currency: currency }
+    between: { start: date, value: issuedOn, asOf: true }   # the newest row with start <= value
+    copy: { rate: rate }
+    outcome: rateResolution
+```
+
+With rates published on the 1st and the 15th, an invoice dated the 10th takes the 1st's rate, one dated the 15th the 15th's, and one dated before the 1st none.
+
+::: info Normative
+`between.asOf` MUST be `true` or `false`; any other value MUST be rejected, and `false` MUST mean the same as its absence. With `asOf: true`, `between.start` MUST be given and `between.end` MUST be rejected. The candidate rows are those whose `start` is on or before `value`, compared as the period mode compares them; a row with no `start` is not a candidate. The row found is the candidate with the greatest `start`. When no row is a candidate the outcome MUST be `notFound`; when two or more candidates share the greatest `start` it MUST be `ambiguous`, and a conforming generator MUST NOT choose between them. A conforming generator SHOULD find the row without reading every candidate.
+:::
+
 ## transitions — guarded status flips
 
 A per-record button that flips an entity's `function: EntityStatus` relation on demand — void, cancel, close, reopen — guarded by allowed source statuses and an optional condition. A flip from any other status (or a failing guard) is rejected; a successful flip publishes a `-transitioned` event that `postings` and integrations can observe.
@@ -1261,10 +1469,12 @@ transitions:
       - { field: ReplacedBy }            # an optional to-one
 ```
 
-The button opens an input form instead of the plain confirmation. The answers are written in the same write as the status, so the lock — a rule about user edits — does not refuse them, and a [check](/spec/entities#checks-declarative-validations) gated on the target status reads them. A required answer left out refuses the move, naming the field; an optional one left out leaves the field as stored. Declare a field only the move writes `readOnly: true`; a date stamped with the move is a `stampOn: { status }` field, not a prompt.
+The button opens an input form instead of the plain confirmation. The answers are written in the same write as the status, so the lock — a rule about user edits — does not refuse them, and a [check](/spec/entities#checks-declarative-validations) gated on the target status reads them. A required answer left out refuses the move, naming the field; an optional one left out leaves the field as stored. An answer is held to its field's rules, as an update of the record is: one that is not of the field's type, is longer than its `length`, is off its `pattern`, or names a to-one target that does not exist refuses the move naming the field — the lock does not stop the answers, but the field's own rules do, so a voided invoice can never be left pointing at an invoice that is not there. Declare a field only the move writes `readOnly: true`; a date stamped with the move is a `stampOn: { status }` field, not a prompt.
 
 ::: info Normative
 A prompt entry MUST name a field or a to-one relation of `forEntity`, at most once, and MUST NOT name its `function: EntityStatus` relation, its primary key, a `number:` field, a `stampOn: { status }` field or a `timestamp` field; a transition prompt entry MUST NOT declare `default:`. A conforming generator MUST present the inputs before the move, and its transition endpoint MUST refuse a request that leaves a `required` input empty with a validation error naming that field, after the `from` and `when` guards and before anything is written. The answers MUST be written in the same write as the target status — the write that publishes the `-transitioned` event — and the checks gated on the target status MUST be evaluated on the record carrying them. That write MUST NOT be refused by `immutableWhen`. An optional input left empty MUST leave the stored value unchanged. A transition without `prompt:` MUST generate exactly as before.
+
+An answer MUST be held to the rules of the field it is written to, as an update of the record is: an answer that is not of the field's type, is longer than its `length`, is off its `pattern` or its format, or names a to-one target with no row behind it MUST be refused with a validation error naming that field, and the record's checks that are not gated on a status MUST hold for the record carrying the answers — all before anything is written. Only the references the answers change are asked. `immutableWhen` does not refuse the answers.
 :::
 
 ## postings — source document to ledger
@@ -1302,6 +1512,12 @@ postings:
 
 `rule.match` is a single `column: literal` selector, and the literal has to say something: it is matched against the rule row's own column as authored, so a blank one looks up the empty value, matches no rule row, and sends *every* source document to the unposted worklist while the model, the generation and the deployment all stay healthy. An absent or blank match value is an authoring error, reported when the intent is read. A rule *row* whose match column is empty is a different thing - an ordinary row of the rule table, matched by no non-blank literal.
 
+A `map:` value that interpolates `{sourceProperty}` tokens - `reason: "Sales invoice {number}"` - is a **text** the posting writes into a record, and a text is a catalog message: its authored form is the default-language value, under `postings.<posting>.<field>`, its tokens named parameters, so a translation may move them. The record gets it in the application's language - the default language a message without a recipient uses - from that language's catalog, else as authored; never in the language of the user whose write raised the posting, because a record's data is in one language, the application's. An empty token reads as nothing. A copy, a literal and an expression are not texts, a reversing posting writes the text of the posting it reverses, and records written before keep their text. A create-from's computed item line cell is a text the same way, under `generates.<generate>.lines.<line>.<field>`.
+
+::: info Normative
+A conforming generator MUST seed the default-language catalog with every text a posting's `map:` or a create-from's computed item line writes, keyed per posting and field (per create-from, line and field), and MUST write the record's value in the application's default language - the catalog's text of that language where it has one, the authored text otherwise - with the tokens resolved as named parameters after the translation is chosen. The language of the user or event whose action raised the write MUST NOT decide it.
+:::
+
 ### Conditional rule column
 
 When the account column must be chosen by a **source value** — a payment posts to the bank account for a transfer, the cash account for cash — a single item row selects the rule column by a classifier instead of duplicating the row per case (the same `by` / `cases` / `default` shape a conditional value-copy uses). Quote it, since it carries colons and braces:
@@ -1314,6 +1530,12 @@ When the account column must be chosen by a **source value** — a payment posts
 `by` is a source field or to-one relation, compared as a number (like a `when` guard); `cases` keys are the classifier's ids and values are columns of the rule entity; `default` (optional) is the fallback column. When no case matches and there is no default — or the selected column is null — the posting skips to the unposted worklist, exactly as a null `rule(<column>)` does. A conditional cell already branches the account, so it cannot also carry a row `when`.
 
 **An amended source rewrites its post.** A document that is rejected, corrected and issued again reaches the posting's moment a *second* time, and the post made the first time no longer describes it. So the derived content — the header assignments and every guarded item row — is compared with the post the back-reference finds: identical is a redelivery and writes nothing, different rewrites *that* post in place. One source has at most one post, before and after. The comparison is order-insensitive (stored rows have no declared order) and compares numbers by value, so a rescaled amount is not a change; a half-post — an item write that failed after the document was saved — is the same case, and completes.
+
+**A source that derives no item is not posted.** A posting whose every item row carries a `when` can meet a source that qualifies for none of them - a depreciation whose amount is 0.00, an invoice with nothing taxable. A created document of no lines is not a post, it is a draft somebody has to reject, so none is created: no number is drawn from its series, nothing is recorded for it, no process starts on it. The source is posted on the occasion that next makes it due - for an `onCreate` posting, the update that gives it something to post. A source that already has a live created document is compared as above: a draft amended down to no item loses its lines and keeps its header.
+
+::: info Normative
+Where the derived item set is empty and the `backReference` finds no live created document, a conforming generator MUST NOT create one, and MUST decide so before the created document is written. For a posting whose event is `onCreate`, an update of a source that has no live created document and derives at least one item MUST create the post; a create and an update committed in one unit of work MUST produce one created document.
+:::
 
 The back-reference is the posting's to write. It is read-only to users - a create drops a value sent for it, an update keeps the stored one - so an accountant who links a hand-written entry to the invoice it concerns has not handed that entry to the posting, which would otherwise rewrite it on the invoice's next issue. The same holds for a `posts` entry's `idempotentBy`, which a user could otherwise set to make the rule skip.
 

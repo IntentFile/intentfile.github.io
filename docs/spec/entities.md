@@ -33,13 +33,13 @@ fields:
 | `name` | field name, camelCase (PascalCased in the generated model) |
 | `type` | logical type (see below) |
 | `primaryKey` | marks the PK; must be an integer type |
-| `generated` | auto-increment (integer PKs only) |
+| `generated` | auto-increment (integer PKs only); `{ from: N }` sets the first generated value, the floor a seed import never moves the counter below (see [generated: { from }](#generated-from-where-generated-keys-start)) |
 | `required` | NOT NULL; the generated required-value validation keys on this. A field that also carries a default (`defaultValue`, or `init` on a relation) is NOT demanded from the caller - the default satisfies it |
 | `length` | column length for string types |
 | `pattern` | an input-format regular expression the value must match (string / text fields only) |
-| `normalize` | the transforms that bring a `string` / `text` value to its stored form before the length check, `pattern` and `checks` read it - `trim`, `strip: "<characters>"`, `upper`, `lower`, `emptyToNull` (see [normalize](#normalize-the-stored-form)) |
+| `normalize` | the transforms that bring a `string` / `text` value to its stored form before the length check, `pattern` and `checks` read it - `trim`, `strip: "<characters>"`, `upper`, `lower`, `emptyToNull`, `phone: { default: "+<code>" }` (see [normalize](#normalize-the-stored-form)) |
 | `patternMessage` | what a value off the field's `pattern` is refused with, instead of the generic sentence quoting the regex: written in the default language and translated like a check message, `{label}` (the field's caption) and `{pattern}` interpolated; shown on the server's refusal, which names the field, and as the form input's hint. Requires `pattern` |
-| `format` | a named input format instead of a `pattern`: `email` or `iban` (see [format](#format-a-named-input-format)) |
+| `format` | a named input format instead of a `pattern`: `email`, `iban` or `url` (see [format](#format-a-named-input-format)) |
 | `defaultValue` | the field's default: the column default, the reason a `required` field is not demanded from the caller, and the value a **new** row is seeded with in the UI (see [Field defaults](#defaultvalue-field-defaults)) |
 | `unique` | a UNIQUE constraint (e.g. a code or business key); `{ ignoreCase: true }` on a `string` / `text` field refuses a value another record holds in any letter case (see [unique: ignoreCase](#unique-ignorecase-a-key-in-any-letter-case)) |
 | `single` | on a `boolean`: at most one row holds `true`, among every row or per a to-one relation's value (`single: { per: <relation> }`); a write taking the flag demotes the holder, or is refused with `onConflict: refuse` (a conflict naming the field, in the reader's language, with the entity, the field and the scope named by their translated labels). With `required: true` the flag never leaves a scope that has rows without a holder: the holder can be neither written `false` nor deleted until another row takes the flag (invalid input naming the field, in the reader's language, with the entity and the field named by their translated labels); a scope's first row may be created without it, and its last row may be deleted |
@@ -50,6 +50,7 @@ fields:
 | `visibleTo` | an allow-list of roles that may read the field, enforced where the data leaves the server (see [Role-scoped field visibility](#role-scoped-field-visibility-visibleto)) |
 | `precision` / `scale` | override the decimal default (16, 2) |
 | `roundTo` | round a money amount to its currency's minor units: a to-one path ending in an integer field (see [roundTo](#roundto-an-amount-in-its-currency-s-minor-units)) |
+| `follows` | on a `date` field, follow another date plus a number of days until the user sets it: `addDays(<date field>, <days>)` (see [follows](#follows-a-date-that-follows-another-date)) |
 | `readOnly` | rendered read-only in the UI (e.g. a calculated total) |
 | `major: false` | keep the column off the compact list table (still on the detail page) |
 | `size` | form control width on a 12-column grid |
@@ -87,6 +88,7 @@ A `string` field may name its format instead of writing a `pattern`:
 fields:
   - { name: email, type: string, length: 320, format: email }
   - { name: iban,  type: string, length: 34,  format: iban, normalize: [strip: " ", upper] }
+  - { name: requestUrl, type: string, length: 2000, format: url }
 ```
 
 - `email` - an e-mail address: the canonical address shape, and an e-mail input on the form.
@@ -94,6 +96,11 @@ fields:
   letters and digits) **and** its check digits. A regular expression sees only the shape, so
   `BG00BNBG96611020345678` would pass a `pattern`. Its check digits fail ISO 7064 MOD 97-10, so
   `format: iban` refuses it.
+- `url` - an absolute `http` or `https` address with a host. The input is a URL input, and wherever
+  the value is shown rather than edited - a record's page, a list cell, a panel's rows, a task form's
+  read-only field - it is a link that opens in a new tab. Only a value of that shape becomes a link:
+  a stored value of any other shape, written before the format was declared or imported, is shown
+  as text, so a `javascript:` value never becomes a link.
 
 The value is checked as stored, after the field's `normalize` transforms. An IBAN typed in its
 printed form (`BG80 BNBG 9661 1020 3456 78`) is accepted when the field declares
@@ -107,6 +114,13 @@ by moving its first four characters to the end and replacing every letter by its
 (`A` = 10 ... `Z` = 35) leaves a remainder of 1 when divided by 97. The value MUST be checked after
 the field's `normalize` transforms, and the refusal MUST name the field. `format` on a field that is
 not a `string`, or beside `pattern`, is an authoring error reported at parse time.
+
+A conforming generator MUST refuse, on a create and on an update, a non-blank value of a field
+declaring `format: url` unless it is an absolute address whose scheme is `http` or `https`, followed
+by `://`, a non-empty host and no whitespace; the refusal MUST name the field. Every generated surface
+that shows the field's value rather than editing it MUST render a value of that shape as a link to it
+that opens in a new browsing context with `noopener` and `noreferrer`, and MUST render any other
+stored value as text. Following such a link from a row MUST NOT also open the row.
 :::
 
 ### Entity-level attributes
@@ -120,6 +134,7 @@ not a `string`, or beside `pattern`, is an authoring error reported at parse tim
 | `function:` | an explicit presentation role (see [function](#function-the-presentation-role)) |
 | `order:` | sequences form controls and list columns |
 | `duplicable:` | adds a *Duplicate* button that clones a document through the normal create path (see [what a copy does not carry over](#what-a-copy-does-not-carry-over)) |
+| `createItems:` | creating a record with a source document picked copies that document's lines (see [createItems](#createitems-a-plain-create-copies-the-sources-lines)) |
 | `imports:` | injects import lines into the generated data-access layer (pairs with calculated actions) |
 | `aggregate: true` | on a document master's numeric field, keeps it equal to the sum of the items' same-named field |
 | `kind: setting` | marks the entity as nomenclature / configuration (see [Setting entities](#setting-entities)) |
@@ -157,6 +172,57 @@ The clone is built in this order: the built-in drops (primary key, audit columns
 
 Invalid, and reported when the model is read: a `reset` or `defaults` name that is not a field or a to-one relation of the entity; a name that is one of the built-in drops, which the *Duplicate* decided long before reading this block; the same name in both keys; `now` on a property that is not a `date`, `month` or `week`; a `reset` of a required value the create cannot fill on its own - a field with neither a `defaultValue` nor a create-time rule, or a to-one relation that declares no `init:` - which would make every copy fail; and a `duplicable` value that is neither `true`, `false` nor a mapping.
 
+### createItems — a plain create copies the source's lines
+
+A document that a [create-from](/spec/glue#generates-create-from) makes from a source document is usually also created on its own - from its own form, or by a client - with the source picked in a to-one relation. A create-from copies the source's lines only through its button on the source; `createItems` says which lines the plain create copies:
+
+```yaml
+- name: VatProtocol
+  function: Document
+  relations:
+    - { name: PurchaseInvoice, kind: manyToOne, to: PurchaseInvoice }
+  createItems:
+    via: PurchaseInvoice          # the to-one of this entity that names the source document
+    from: PurchaseInvoiceItem     # the source document's line entity
+    to: VatProtocolItem           # this entity's own line entity
+    map: { name: name, quantity: quantity, price: price }
+    defaults: { note: copied }    # optional
+```
+
+`from`, `to`, `map` and `defaults` have the meaning they have in a create-from's mirrored `items:` block; the source document is the record `via` points at, in another model when that relation is cross-model.
+
+The record and its copied lines are created as one unit: a line the `to` entity refuses means no record is created, and the refusal names the source line it was mapped from. A copied line is an ordinary line - it counts in the record's aggregates and is edited and deleted like one typed by hand. A line the caller adds after the create is one more line beside the copied ones.
+
+::: info Normative
+When a record of an entity declaring `createItems` is created with its `via` relation set, a conforming generator MUST create, as one unit with the record, one `to` row for each `from` row of the record `via` names, filled by `map` and `defaults` and pointing at the created record; if a row is refused, the record MUST NOT be created, and the refusal MUST identify the source row. The copy MUST apply to every create a client makes of the entity, not only to the generated form, and each copied row MUST pass the rules a row created by hand passes. A create with `via` empty, an update of the record, a record created by a create-from, and a Duplicate MUST NOT copy.
+:::
+
+Invalid, and reported when the model is read: a `via` that is not a to-one relation of the entity, or is its composition; a `from` that holds no to-one to the source document's entity; a `to` that is not a composition child of the entity; an empty `map`; a `map` or `defaults` key that `to` does not declare; a `map` value that `from` does not declare; and a `map` key naming the `to` row's reference to the record, which the copy sets. `where`, `refuse`, `backLink` and `fromReport` are keys of a create-from's `items:` and are not keys of `createItems`.
+
+## generated: { from } — where generated keys start
+
+A primary key whose seed rows take their keys from an outside code range - a municipality keyed by
+`ISO-numeric x 10^9 + national code` - declares where the keys the application generates start, so
+a record a user creates never takes a key the seed may still need.
+
+```yaml
+fields:
+  - { name: id, type: long, primaryKey: true, generated: { from: 1000000000000 } }
+```
+
+The first record created gets the floor. Importing a seed whose keys lie below it, once or again with
+more rows, leaves the next generated key at or above the floor; the seed's own rows keep their keys.
+
+::: info Normative
+`generated` MUST be `true` or a mapping whose only key is `from`. `from` MUST be a positive whole
+number, MUST be declared only on the primary key, and MUST NOT exceed 2147483647 on an `integer` /
+`int` key. The first key a conforming generator's application generates for the entity MUST be
+`from`, and no generated key may be below it. Writing rows with explicit keys - a seed import -
+MUST leave the next generated key at the larger of `from` and one above the highest key stored. A
+floor added to an entity whose storage already exists MUST apply from the next application of the
+file, under the same rule.
+:::
+
 ## normalize — the stored form
 
 A `pattern` judges the value it is given. Where people type one value several ways - a phone number
@@ -168,21 +234,29 @@ judges that:
 - { name: iban,      type: string, length: 34, normalize: [strip: " ", upper] }
 - { name: code,      type: string, length: 10, normalize: lower }
 - { name: vatNumber, type: string, length: 20, unique: true, normalize: [trim, emptyToNull] }
+- { name: mobile,    type: string, length: 50, normalize: [strip: " -.()", { phone: { default: "+359" } }], pattern: '^\+[1-9][0-9]{6,14}$' }
 ```
 
 `normalize` is one transform or a list of them. `trim` removes leading and trailing whitespace;
-`strip` removes every occurrence of each character it lists; `upper` and `lower` fold the case;
-`emptyToNull` stores a blank result as no value. They apply in that order - trim, strip, the case
-fold, `emptyToNull` - whatever order they are written in. A form applies the same step when the input
+`strip` removes every occurrence of each character it lists; `phone` gives a national phone number
+its international form; `upper` and `lower` fold the case; `emptyToNull` stores a blank result as no
+value. They apply in that order - trim, strip, phone, the case fold, `emptyToNull` - whatever order
+they are written in. A form applies the same step when the input
 loses focus, so the user sees the stored form before saving.
 
 An optional `unique` field needs `emptyToNull`. A uniqueness key lets any number of rows hold no
 value, but it compares an empty string like any other value, so without it the second record saved
 without a value is refused as a duplicate.
 
+`phone` takes the dial prefix of a national number, quoted (a bare `+359` is a number). A value
+that starts with `00` gets `+` in its place, and a value that starts with a single `0` gets the
+prefix in its place, so `0898 123-456`, `00359898123456` and `+359898123456` are all stored as
+`+359898123456`. Any other value - `+49 30 1234567`, `12345`, an empty one - is left for the
+`pattern` to judge.
+
 ::: info Normative
 `normalize` MUST be accepted on a `string` or `text` field only. A conforming generator MUST apply
-its transforms in the fixed order trim, strip, case fold, `emptyToNull`, on every write of the record
+its transforms in the fixed order trim, strip, phone, case fold, `emptyToNull`, on every write of the record
 through the generated application, so that every writer stores the same form, and MUST apply them
 before the length check, `pattern` and `checks` read the value: each of them judges the value as it
 will be stored. A value the transforms leave non-matching is still refused by `pattern`. A generated
@@ -190,10 +264,13 @@ form MUST apply the same transforms when the input loses focus.
 `emptyToNull` MUST store a blank result - empty, or made only of whitespace, Unicode space separators
 or zero-width characters - as no value (null), and the uniqueness key, `pattern` and `checks` MUST
 read that no value.
+`phone` MUST replace a leading `00` by `+`; otherwise it MUST replace a leading `0` by its `default`;
+any other value MUST be left unchanged.
 A generator MUST reject as an authoring error: `normalize` on any other type; an empty list; a
 transform listed twice; `upper` together with `lower`; a `strip` with no characters; an argument on
-`trim`, `upper`, `lower` or `emptyToNull`; an unknown transform; and `emptyToNull` on a `required`
-field. A field declaring no `normalize` MUST generate byte-identical output.
+`trim`, `upper`, `lower` or `emptyToNull`; an unknown transform; `emptyToNull` on a `required`
+field; and a `phone` without an argument, with any key but `default`, or whose `default` is not `+`
+followed by one to four digits, the first not `0`. A field declaring no `normalize` MUST generate byte-identical output.
 :::
 
 ## label / countryLabels — what a field is called
@@ -254,7 +331,7 @@ label, MUST be rejected for the same reason.
 A value another record holds in any letter case is refused, as an exact repeat is. The stored value keeps the case it was written in; storing it lower-cased is `normalize: lower`, the explicit choice where the spelling does not matter. `unique: true` is the same as `unique: {}`.
 
 ::: info Normative
-`unique` MUST accept `true`, `false` or a mapping; a mapping MUST make the field unique, and `unique: true` MUST mean the same as an empty mapping. `ignoreCase: true` on a field that is not `string` or `text`, and an unknown key inside the mapping, MUST be reported as authoring errors. With `ignoreCase: true`, a conforming generator MUST refuse a write that gives the field a value another record holds when both are compared ignoring letter case and leading and trailing whitespace, with the refusal an exact repeat gets, on every write of the record through the generated application. It MUST store the value as written, and MUST NOT refuse a record whose stored value is exactly the value being written. A field without `ignoreCase` MUST generate byte-identical output.
+`unique` MUST accept `true`, `false` or a mapping; a mapping MUST make the field unique, and `unique: true` MUST mean the same as an empty mapping. `ignoreCase: true` on a field that is not `string` or `text`, and an unknown key inside the mapping, MUST be reported as authoring errors. With `ignoreCase: true`, a conforming generator MUST refuse a write that gives the field a value another record holds when both are compared ignoring letter case and leading and trailing whitespace, with the refusal an exact repeat gets, on every write of the record through the generated application. It MUST store the value as written, and MUST NOT refuse a record whose stored value is exactly the value being written. A field without `ignoreCase` MUST generate byte-identical output. On a `multilingual: true` entity the comparison MUST be made with the other records' stored values, never with their translations, so the answer does not depend on the language the writer reads in. The same holds for `checks: duplicate`, in its warning and in its refusal at a status gate.
 :::
 
 ## labels — what a boolean reads as
@@ -341,6 +418,9 @@ foreign-key column. The key is the combination of those columns - the declared o
 reads, and a conforming implementation is not required to give it any physical meaning. `message` is what a caller is told when a
 write collides; omitted, an implementation derives one from the names.
 
+A key may name a single to-one relation. It says that at most one row references each target - one
+shop per company: `unique: [{ fields: [Company], message: "This company already has a shop" }]`.
+
 ::: info Normative
 The key MUST be enforced by the data store, so that it holds for every writer — a form, an import,
 an arriving message, a scheduled creation — and not only for the ones that route through the
@@ -349,7 +429,8 @@ A colliding write MUST be reported as a conflict that a caller can distinguish f
 failure, carrying the authored `message` when one was given.
 Every name MUST resolve to a field or a to-one relation of the same entity; a to-many MUST be
 rejected, having no column on this side to constrain.
-A key naming a single field MUST be rejected, naming the field-level `unique` it duplicates.
+A key naming a single field MUST be rejected, naming the field-level `unique` it duplicates. A key
+naming a single to-one relation MUST be accepted, and constrains that relation's column alone.
 A name repeated within one key, and a key declared twice on one entity, MUST be rejected.
 An implementation is NOT required to add the constraint to a table that already exists.
 :::
@@ -447,6 +528,12 @@ A calculated action is part of the record a write would store, so the write's [c
 A generator MUST evaluate the create-time and update-time checks against the record with its calculated actions applied, as with its calculated expressions, in declaration order, an action taking precedence over an expression on the same slot; the submitted record MUST NOT be changed by that evaluation. An action MAY be invoked more than once for one write, and for a write that is then refused, so it MUST compute its value from the record and change nothing else: no write, no message, no number drawn from a series.
 :::
 
+An action that derives a field whatever the request carries does not hide the request's value from the checks. A value the request sends for such a field is judged as well, in the record it was sent for: a timesheet sent with project A and the customer of project B is refused by the `agree` on its customer, not stored with A's customer and answered as a success. A request that leaves the field out, or sends the derived value, is judged once; an update that sends the stored value back is judged on the derived value alone, because a form sends the whole record. A value no check refuses is replaced by the derived one.
+
+::: info Normative
+When a request carries a value of its own for a field a calculated action derives, a generator MUST also evaluate the refusing checks against the record as it will be stored with that value in place, and MUST refuse the write when one of them fails. On a create a value is the request's own when it is present and differs from the derived value; on an update when it is present and differs from both the derived value and the stored one. Numeric values MUST be compared by amount. A `readOnly` field's value in a request is never the request's own. A value no check refuses MUST be replaced by the derived value, and the calculated actions MUST NOT be invoked again for this evaluation.
+:::
+
 ### roundTo - an amount in its currency's minor units
 
 A money amount is stated in a currency, and a currency has its own number of decimals: none for a yen, two for a euro, three for a dinar. A column's `scale` is one number for every row, and an expression cannot read the currency, so a yen invoice line of 3 x 333.33 would store 999.99. `roundTo:` names where the record finds the digits:
@@ -469,6 +556,32 @@ The yen line stores 1000. A value the caller sends, a calculated value and a doc
 `roundTo:` is valid on a `decimal` field that is not the primary key. It is a path of to-one relations from the record ending in an integer field; a relation to another model may only be the last relation. The value is rounded half up to that many decimals, never to more than the field's `scale`, and to the `scale` when the path reaches no value (no currency chosen). A value with more decimals is rounded, not refused. Give a money column a `scale` at least the largest number of decimals any currency it holds has.
 :::
 
+### follows - a date that follows another date
+
+A term is a default a person may overrule: an invoice is due the customer's days after its date, unless this invoice was agreed otherwise. A calculated field cannot say that - a create-time one fills the date once and never follows a later change, an update-time one follows and makes the field read-only - and `dependsOn` copies a value, it does not add days to a date. `follows:` on a `date` field states the default as one function:
+
+```yaml
+- name: Customer
+  fields:
+    - { name: dueDays, type: integer }
+- name: Invoice
+  fields:
+    - { name: date, type: date }
+    - { name: due,  type: date, follows: "addDays(date, Customer.dueDays)" }
+  relations:
+    - { name: Customer, kind: manyToOne, to: Customer }
+```
+
+The first operand is a date field of the same entity. The second is the days: an integer field of the entity (`addDays(sentOn, graceDays)`), or an integer field of the record one of its to-one relations points at. Names are written as declared.
+
+- **In the form**, the due date appears as soon as the date and the customer are known and moves when either changes, before the save. Once the user enters a due date of their own it stays; emptying the field makes it follow again. A stored record whose due date equals the computed one still follows, any other date is the user's.
+- **On a write**, the field is filled only when it arrives empty: a create that leaves it out stores the computed date, and a date that is sent is stored as sent. An update that leaves the field out keeps the stored date, and computes one only for a record that holds none.
+- **A missing input** - no date, no customer, a customer without days - leaves the field as it is.
+
+::: info Normative
+`follows:` is valid on a `date` field, as `addDays(<date field>, <days>)`: the first operand another `date` field of the same entity, the second an integer field of the entity or `<to-one relation>.<integer field>`. Any other expression, an operand of another type, and `follows:` on the primary key, on a generated field, or beside `readOnly`, `aggregate`, a calculated expression or action, `dependsOn`, `defaultValue`, `stampOn` or `fixedAfterCreate` are authoring errors. A write MUST store the date plus the days when the field arrives empty and both inputs have a value, MUST NOT replace a date the caller sent, and on an update that leaves the field out MUST keep the stored date. The write's checks read the completed record. A generated form that edits the field MUST recompute it when an input changes while it is empty or holds the date the form last computed, and MUST NOT change it once it holds another date.
+:::
+
 ## Document numbering
 
 `number:` turns a string field into a platform-numbered document field. The platform owns a **gap-free sequence per series** and stamps the field automatically - no hand-written number generator. The intent declares only a **reference to a series** - never how the number looks.
@@ -487,8 +600,12 @@ The yen line stores 1000. A value the caller sends, a calculated value and a doc
 ```
 
 - **`series`** (mandatory) — the sequence identity. Give several document types the **same series** to share one running number (a sales invoice, a credit note and a debit note drawing from one legal range).
-- **`per`** (optional) — a to-one relation of the entity whose value **partitions** the series: each partition value owns its sequence, prefix and width. The canonical use is `per: Company` — two legal entities in one deployment each owe their own sequential range and must never share a counter. Identical numbers across partitions are correct (a number must be unique within a company's book, not across companies). The partition selects which sequence to draw from; its value never appears in the number. A status relation cannot partition a series.
+- **`per`** (optional) — the name of a to-one relation of the entity whose value **partitions** the series, or a **list** of them (`per: [CashDesk, Kind]`): each distinct combination of values owns its sequence, prefix and width. The canonical use is `per: Company` — two legal entities in one deployment each owe their own sequential range and must never share a counter; `per: [CashDesk, Kind]` keeps one range per cash desk and kind of order. A single name is the one-element list. The values select which sequence to draw from; they never appear in the number. A status relation cannot partition a series, and a relation is listed once. The number is unique within its partition: the key is every listed relation followed by the number.
 - **`stampOn`** — `create` stamps the real number on insert; `issue` puts a placeholder on the field at create and stamps the real number when the process reaches the wired step, or when a transition declaring [`stamp: number`](/spec/glue#stamp-the-transition-issues-the-document-number) moves the record. Stamping is **idempotent** - re-issuing after an amend keeps the same number.
+
+A series partitioned a different way until now keeps its numbers: **a partition new to the series continues from the next free number of its own rows** — the highest sequence already stored for that combination of values (the digits after the series prefix; a placeholder or a number of another prefix does not count) plus one — instead of starting from the series' initial counter. Re-partitioning `per: CashDesk` to `per: [CashDesk, Kind]` therefore leaves every issued number as it is, and a desk whose receipts hold 1 and 3 and whose one payment holds 2 numbers its next receipt 4 and its next payment 3. A partition that holds no numbers starts from the series' initial counter, as before.
+
+A series partitioned by several relations declares one partition source per relation, in the order of `per:`, as a list: `"partitions": [{"table": "CASH_DESK", "key": "DESK_ID", "label": "DESK_NAME"}, {"table": "ORDER_KIND", "key": "KIND_ID", "label": "KIND_NAME"}]`. The settings surface labels a partition by the relations' labels joined with ` / ` ("Main desk / Cash receipt order").
 
 ### The series is configuration, not model
 
@@ -582,6 +699,7 @@ on:
   share:
     when: "status == ISSUED"      # required - only a record in this state can get a link
     copy: SalesInvoiceCopy        # required - the function: Snapshot child whose stored file is served
+    serves: created               # optional - created (the default) or latest
     roles: [SalesInvoiceShare]    # required - who may create and revoke links; [] admits nobody
     expiresAfterDays: 0           # optional - 0 (the default) = permanent
     expiry:                       # optional - the first entry the record meets sets the life
@@ -592,6 +710,7 @@ on:
 | --- | --- |
 | `when` | required - a record condition (`<property> ==\|!= <literal>`, a status by its seeded name); only a record in this state can have a link |
 | `copy` | required - the [`function: Snapshot`](#attachments-and-snapshots) composition child of this entity whose stored file a link serves |
+| `serves` | optional - which stored copy a link serves: `created`, the default, the copy that was the newest when the link was created; `latest`, the record's newest stored copy whenever the link is opened - see *Which copy* below |
 | `roles` | required - the roles, declared under [`permissions`](/spec/surfaces#permissions), that may create and revoke links; an empty list admits nobody, the administrator included |
 | `expiresAfterDays` | optional - the life of a new link in whole days, 0 to 3650; 0, the default, is permanent |
 | `expiry` | optional - a list of `{ when, days }`: a link created while the record meets an entry's `when` lives that entry's `days` (the first that holds); `expiresAfterDays` otherwise - see *Life by record* below |
@@ -606,6 +725,13 @@ over the record's own field or to-one, or one hop away over a to-one relation - 
 customer's kind, whose target may belong to another model (a nomenclature seeded there is named by
 its numeric id). The life is fixed when the link is created and stays with the link.
 
+**Which copy.** An invoice is issued once, and its link serves what was issued. A knowledge-base
+article, a procedure or a price list is revised and published again under the same number, and its
+readers hold a link they expect to read the current text through. `serves: latest` makes a link follow
+its record: each open serves the newest copy the record has stored, so a re-publish reaches every link
+already handed out. The link still serves a stored copy only, never the live record, so a revision in
+progress is not readable until its copy is stored.
+
 Sharing is declared, never configured. The entities whose documents an anonymous reader may ever
 receive are exactly those that carry a `share:` block, so the question is answered by reading the
 intent; an entity without the block has no links and no way to get one.
@@ -617,8 +743,9 @@ intent; an entity without the block has no links and no way to get one.
 - **A link serves one stored file, fixed when the link is created**: the record's newest copy at
   that moment. Opening it serves that file and nothing else - never the live record, a new render,
   another file or a listing. What the reader sees is what was issued; a copy minted later, after
-  an amendment, is reached only through a new link. A stored PDF is displayed inline; a stored
-  file of any other type is sent as a download.
+  an amendment, is reached only through a new link - unless the entity declares `serves: latest`,
+  and then every open serves the record's newest stored copy. A stored PDF is displayed inline; a
+  stored file of any other type is sent as a download.
 - **A token that does not answer** - unknown, expired, revoked, created in another tenant - gets
   one and the same not-found answer.
 - **A link can be revoked** at once, and may expire `expiresAfterDays` after it was created.
@@ -646,7 +773,8 @@ be rejected when the model is read. `when` MUST be a record condition that guard
 relation of the declaring entity. `copy` MUST name an entity of the same model that declares
 `function: Snapshot` and is a composition child of the declaring entity, and the declaring entity
 MUST be a printable document; any other `copy` MUST be rejected. Every entry of `roles` MUST be a
-role declared under `permissions`. `expiresAfterDays`, when present, MUST be a whole number from 0
+role declared under `permissions`. `serves`, when present, MUST be `created` or `latest`; omitted,
+it is `created`. `expiresAfterDays`, when present, MUST be a whole number from 0
 to 3650; omitted, it is 0. `expiry`, when present, MUST follow *Life by record*. `share:` on an entity that carries a `personal: true` relation, or whose
 composition ancestor carries one, MUST be rejected.
 
@@ -665,10 +793,13 @@ random source, independent of every identifier of the record. Only a hash of the
 stored, and the link MUST be disclosed once, in the answer that creates it.
 
 **Opening a link.** A link is opened at an unauthenticated URL carrying the token. The file a link
-serves MUST be fixed when the link is created and MUST be an immutable stored copy - the record's
-newest `copy` entry at that moment; a copy minted later is served only through a new link. The
-answer MUST be that file and nothing else - never the live record, a new render, another file or a
-listing. A PDF SHOULD be displayed inline, and a stored file of any other type SHOULD be sent as a
+serves MUST be an immutable stored copy of the link's own record. Under `serves: created`, or
+without `serves`, it MUST be fixed when the link is created - the record's newest `copy` entry at
+that moment; a copy minted later is served only through a new link. Under `serves: latest` it MUST
+be the record's newest stored `copy` entry at the moment of each open, read only after the record
+was found in its `when` state; a record without one MUST receive the not-found answer. The answer
+MUST be that file and nothing else - never the live record, a new render, another record's file or
+a listing. A PDF SHOULD be displayed inline, and a stored file of any other type SHOULD be sent as a
 download. A token MUST resolve only within the tenant its link was
 created in. A token that is unknown, expired, revoked, presented in another tenant, or whose file no
 longer exists MUST receive one and the same not-found answer, indistinguishable between those cases.
@@ -843,10 +974,10 @@ Row-level and document-level validations, enforced on write / on a status transi
 
 `exactlyOne` and `compare` run on every user write, and so does a `requiredWhen` that names no status; `itemsMin` / `itemsSumEqual` are gated on a status transition, so drafting stays unconstrained and a failing transition aborts with the message.
 
-A refusal reaches the person in their own language. The authored messages are seeded into the default-language translation catalog. So are the refusals the generated application makes on its own: a required value left out, a value longer than its `length`, a value off its `pattern`, and a value repeating a `unique: true` field. Those name the field and the entity by their translated labels (`A Unit of Measure with this 'SAP Code' already exists`). A refusal about one field of the record also names that field beside the message, so the form marks the field it is about, whatever language the message is in. That covers those four and a check whose `field:` is a field of the record itself, such as a `compare` or a `requiredWhen`. A check about no single field, or about a field of a related record, is shown as a message on its own.
+A refusal reaches the person in their own language. The authored messages are seeded into the default-language translation catalog. So are the refusals the generated application makes on its own: a required value left out, a value longer than its `length`, a value off its `pattern`, a value repeating a `unique: true` field, and a to-one naming a record that does not exist (`<label> <id> does not exist`). Those name the field and the entity by their translated labels (`A Unit of Measure with this 'SAP Code' already exists`). A refusal about one field of the record also names that field beside the message, so the form marks the field it is about, whatever language the message is in. That covers those five and a check whose `field:` is a field of the record itself, such as a `compare` or a `requiredWhen`. A check about no single field, or about a field of a related record, is shown as a message on its own.
 
 ::: info Normative
-A conforming generator MUST seed the default-language catalog with the refusals it makes on its own - a required value left out, a value longer than its `length`, a value off its `pattern`, a value repeating a `unique: true` field - and MUST deliver them in the reader's language, naming the field and the entity by their translated labels. A refusal about one field of the record - one of those, or a check whose `field:` is a field of the record itself - MUST name that field in a structured form beside the message, so that a client can mark the field without reading it out of the message.
+A conforming generator MUST seed the default-language catalog with the refusals it makes on its own - a required value left out, a value longer than its `length`, a value off its `pattern`, a value repeating a `unique: true` field, a to-one naming a record that does not exist - and MUST deliver them in the reader's language, naming the field and the entity by their translated labels. A refusal about one field of the record - one of those, or a check whose `field:` is a field of the record itself - MUST name that field in a structured form beside the message, so that a client can mark the field without reading it out of the message.
 :::
 
 ### kind: compare — two values of one row
@@ -901,6 +1032,8 @@ A check's `message:` is not the only sentence a generated application refuses a 
 
 ::: info Normative
 A refusal names an entity, an action and a property by its catalog label, and a status by the label of its row in the reader's language - translated when the status entity is `multilingual`. A refusal about one property carries that property as its field. A transition's and a create-from's refusal carry the same message, key, parameters and field as every other refusal. An authored roll-up `message:` is a catalog entry whose `{capacity}`, `{sum}`, `{requested}` and `{remaining}` are placeholders filled after translation.
+
+An `agree` check that refuses a change of the agreed property on a related record does so with its own catalog entry, in the reader's language, carrying that property as its field - whether the related record belongs to this model or to another one. A transition refused by its `when:` guard names the transition and the record, and never shows the guard's expression; an implementation may log it. A booking whose start another row already holds is refused as a conflict carrying the start field.
 :::
 
 A sentence shared by every model is resolved from the application's catalog in the reader's language, then from the translation the runtime ships, then from its default text - so an application with no catalog of the reader's language still refuses in that language when the runtime ships it.
@@ -980,6 +1113,22 @@ Some moves must wait for the rows of another entity. A month must not be closed 
 - `{count}` in the message is the number of rows that refuse the move. A row in another status, or dated outside the window, does not block it.
 - `model` may name a model the file does not use - typically one that uses this model, so it cannot be used back. Its rows are found by name when the check runs, and a model that is not deployed has none. Its statuses are written as numeric ids.
 - A matching row created at the same moment as the move is either counted or stored after the move.
+- `having` refuses the move only while an aggregate of the matching rows holds. Each term is `count(*)` or `sum(<property>)` compared with a number, with `op` one of `==`, `!=`, `>=`, `<=`, `>`, `<`. `having` is one term or a list, and every term must hold. A store that ever received goods has stock movements, so "no movement exists" is the wrong rule; "they do not sum to zero" is the right one:
+
+```yaml
+- name: Store
+  checks:
+    # the inventory model uses this one, so it is named by model
+    - { kind: notExists, model: inventory, entity: StockMovement, match: { Store: id },
+        having: ["sum(quantity) != 0"], status: CLOSED,
+        message: "The store still holds stock - move or adjust it out before closing" }
+```
+
+With no matching row the move is accepted. `sum` takes a number property, and a sum over rows with no value is zero. The aggregate is computed by the data store, never by reading the rows.
+
+::: info Normative
+With `having`, the move MUST be refused only when at least one row matches and every `having` term holds over all the matching rows. The aggregate MUST be computed in the data store. Each of the following MUST be reported as an authoring error: `having` on a check of another kind; an empty `having`; a term that is not `count(*)` or `sum(<property>)` compared with a number; and, for a target of the file's own model, a `sum` of a property the target does not declare as a field or that is not a number.
+:::
 
 ### severity: warn — warn and confirm instead of refuse
 
@@ -996,11 +1145,53 @@ Every other check refuses the write. Some rules are not refusals: a second custo
     - { kind: itemsCompare, field: price, op: gt, value: 0, message: "{count} line(s) at price zero" }
 ```
 
-- `severity: warn` softens an ungated row-level check (`compare`, `requiredWhen`, `forbidWhen`, `exactlyOne`, `agree`). A check with a `status` gate runs inside a workflow transition, where nobody can answer a question, so the two are refused together.
+- `severity: warn` softens an ungated row-level check (`compare`, `requiredWhen`, `forbidWhen`, `exactlyOne`, `agree`). A check with a `status` gate runs inside a workflow transition, where nobody can answer a question, so the two are refused together — except at the status a create-from writes, [below](#severity-warn-with-a-status-gate-asked-by-a-create-from).
 - `duplicate` — another record already carries the same `fields` (own fields or to-one relations). A `string` or `text` field is compared **ignoring case and surrounding spaces**, so "ACME Ltd" is asked about when "Acme Ltd " exists: the rule is the same name typed again, which rarely matches byte for byte, and a false positive only costs a confirmation. A to-one and a number compare exactly. `{match}` in the message is the existing record's label (its `name`, else its identifier), so the warning says which record it collides with. An update is asked only when it changes one of the `fields`, compared the same way, so a duplicate confirmed once is not asked again on every later save of the record. Always a warning; the hard version is `unique:`.
 - `itemsCompare` — on the document: every item's `field` compared with `op` to the `value` literal. `{count}` in the message is the number of lines that break it. Always a warning; the hard version is a `compare` on the items entity.
 
 A warning is enforced where the record is written, not only in a form: an unconfirmed write is answered with the list of warnings (each a stable code and its message) and nothing is written; the same write repeated with the codes it confirms goes through. A confirmation covers only the codes it names. A process step or a scheduled job writes on nobody's behalf and is never stopped by a warning.
+
+### severity: warn with a status gate — asked by a create-from
+
+A rule about the moment a [create-from](/spec/glue#generates-create-from) runs is not a rule about a save. "Generate invoice" on a project month whose period has not ended is legitimate — the company decides when it invoices — but the person should be told first. A warning gated on the status the create-from moves its source to is asked of the person who invokes it, before anything is created:
+
+```yaml
+entities:
+  - name: ProjectMonth
+    checks:
+      - { kind: compare, field: periodEnd, op: lt, value: CURRENT_DATE, status: INVOICED, severity: warn,
+          message: "This month has not ended yet - invoice it anyway?" }
+
+generates:
+  - name: generate-invoice
+    from: ProjectMonth
+    to: Invoice
+    forEntity: ProjectMonth
+    sourceStatus: INVOICED      # the gate of the warning above
+    map: { Month: id }
+```
+
+- An invocation on a source that raises the warning is answered with the list of warnings (each a stable code and its message) and creates nothing: no target, no status move, no document number. The same invocation confirming those codes runs; the create-from's button asks the person as a save does and repeats the invocation.
+- The create-from's own refusals (`fromStatus`, `when`, a required `prompt` input) are decided first, so an invocation that would be refused is not asked. A source that raises no warning is never asked.
+- The kinds are `compare` (against a literal or another field of the same record), `requiredWhen` and `forbidWhen`.
+- The gate must be the `sourceStatus` of a create-from of the same model, from the entity declaring the check, that contributes a button. Any other gate is an authoring error: nothing would ever ask the warning.
+- It is asked on that invocation only — not when the record is saved, and not by a transition, a process step or an event-driven create-from writing the same status, which are not stopped. A gated check that does not declare `severity: warn` refuses the move as before.
+
+::: info Normative
+`severity: warn` MUST be accepted together with a `status:` gate on `compare`, `requiredWhen` and `forbidWhen` when the gate is the `sourceStatus` of a create-from of the same model whose `from` is the entity declaring the check and which contributes a button, and MUST be rejected with every other gate. A conforming generator MUST evaluate such warnings on the source record when that create-from is invoked by a user, after the invocation's refusals and before anything is created, MUST answer an invocation that raises one or more unconfirmed warnings with the full list, creating nothing, moving no status and drawing no document number, and MUST run the same invocation when the caller confirms those warnings. A gated warning MUST NOT be asked on a save of the record, and MUST NOT stop a status move made by anything other than that invocation.
+:::
+
+A warning's code is the name the caller confirms it by. A check that declares an `id` gives its warning that name: the code is `<Entity>_<id>` (`Customer_highDiscount`), the last segment of the message's translation key, and it survives any edit of the entity's `checks:` list. A check without an `id` is named by its kind and position, which an added, removed or moved check changes - so a warning that an integration or a test confirms by code declares an `id`.
+
+::: info Normative
+The code of a warning whose check declares an `id` MUST be `<Entity>_<id>`, and MUST NOT depend on the position of the check among the entity's checks. The code of a warning whose check declares no `id` MUST be derived from the entity, the check's kind and its position, and MUST NOT be of the form `<Entity>_<id>`. A warning MUST be confirmed only by its own code: a conforming generator MUST NOT accept a positional code for a check that declares an `id`. A check without an `id` that stays in a model generated without an optional dependency MUST keep the code it has when nothing is left out.
+:::
+
+A check's message is translated, and its warning confirmed, under a name that stays with the check when the entity's other checks are added, removed or reordered: its `id:` if it has one, else what it is about - its kind and the field, relations or entity it names. Only a check that names nothing (a condition alone, an item count), or that is about the same thing as another check of the entity, is named by its position; give such a check an `id:` once its message is translated or its warning confirmed by code.
+
+::: info Normative
+A check's message MUST be translatable under a name that stays with the check when the entity's other checks are added, removed or reordered: its `id:` where it declares one, else a name derived from what it is about wherever that singles it out among the entity's checks. Only a check that names nothing, or that is about the same thing as another check of the entity, MAY be named by its position. A warning's code MUST be derived from that name.
+:::
 
 ### duplicate with a status gate — refused at the move into a status
 
@@ -1021,6 +1212,26 @@ A `duplicate` with a `status:` gate is not a warning: it refuses the move into t
 - `among` is required with the gate, and names statuses of the record's own nomenclature. There is no default: a record in a status it leaves out (a cancelled bill, a draft) never refuses anything.
 - `severity: warn` is rejected with the gate (nobody can confirm a warning at a transition); `severity: error` is optional.
 - Two such moves at the same time cannot both pass.
+
+### duplicate with except — a shared placeholder repeats nothing
+
+A `duplicate` over one text field may list the values that repeat nothing. A VAT number is free text, and the customers who have none are all entered with the same stand-in, because the register they are reported in needs a number on every row: "a customer with this VAT number already exists" must be asked for a real number and never for the placeholder.
+
+```yaml
+- name: Customer
+  checks:
+    - { kind: duplicate, fields: [vatNumber], except: ['999999999999999'],
+        message: "A customer with this VAT number already exists: {match}" }
+```
+
+- A record whose value is one of `except` is treated as a record whose value is absent: it raises no warning however many records share the value, and a `duplicate` with a `status` gate never refuses it. Every other value is compared as before.
+- A value is recognised the way the check compares values: ignoring case and surrounding spaces.
+- `except` is taken by a `duplicate` over exactly one field, of a text type. Each entry is quoted text — a bare `999999999999999` is a number, no longer the text a person types, and is rejected; so are an empty list and a blank entry.
+- `except` on any other check kind is rejected, and so is `when` on a `duplicate`: a condition compares a value exactly, while a `duplicate` folds case and spaces.
+
+::: info Normative
+`except` MUST be accepted on a `duplicate` whose `fields` names exactly one field of a text type, as a non-empty list of quoted text values, and MUST be rejected on a `duplicate` over several fields or over a field that is not text, when empty, when an entry is blank or is not text, and on every other check kind. A record whose value of that field equals an entry of `except` — compared ignoring letter case and surrounding white space — MUST be treated as a record whose value is absent: it MUST NOT raise the warning, and MUST NOT be refused by a `duplicate` that declares `status:`. Every other value MUST be compared as without `except`. `when` MUST be rejected on a `duplicate`.
+:::
 
 ### kind: guard — a precondition over an aggregate
 
@@ -1061,6 +1272,14 @@ One outcome would have fitted exactly one real rule. Negative stock wants the wr
 The total is recomputed from the guarded entity's own rows for the incoming record's key-tuple - excluding the record being updated - rather than read from the materialised aggregate, so the decision cannot race the aggregate's maintenance. The guarded entity must be the aggregate's own source.
 
 A record with any of the aggregate's grouping keys unset **is not guarded at all**. It belongs to no key-tuple - the aggregate itself ignores such a row, and materialises no target row for it - so it contributes to no total and can breach no minimum: the write proceeds, nothing is refused, a `marker` reads as holding and a `setStatus` is not written. This is the guard's half of a rule the aggregate already states, and it keeps the two a pair of computations of the same total rather than of two different ones. A grouping key that must always be there is declared `required`, which is the better statement where it is true.
+
+#### A record leaving its key-tuple
+
+A blocking guard holds for the record that LEAVES a key-tuple as well as for the one that enters it: a receipt deleted after the stock it brought was issued, or re-pointed to another item, would take the item it leaves below `minimum` as surely as an over-issue would. Only a removal that moves the total towards the breach is refused - a positive value taken out; taking out a negative one (an issue) raises the total and always goes through. A record deleted together with a record that owns it is held to the same rule, unless that record is the target of one of the aggregate's grouping keys: the whole tuple goes with it.
+
+::: info Normative
+A guard with `outcome: block` MUST also hold for a record that leaves its key-tuple - deleted, deleted together with a record that owns it, or updated into another one: when the record's own value is positive and the total of the rows left in the tuple it leaves is below `minimum`, the delete or the update MUST be refused with `message`, and MUST write nothing. A removal whose value is zero or negative MUST NOT be refused. A record deleted together with the target of one of the aggregate's grouping keys MUST NOT be refused. A guard with `outcome: task` or `outcome: reject` is not applied to a removal.
+:::
 
 `outcome: task` stamps a flag; it does not create or route to a task. A workflow [decision](/spec/processes#decision-steps) reads the marker and routes the record - the two constructs compose, and the guard is the part that computes.
 
@@ -1148,7 +1367,7 @@ Everything else about statuses is stated one edge at a time: `init:` says where 
 - A status not listed as any `from` is **terminal**; a status listed nowhere is simply unreachable through this entity.
 
 ::: info Normative
-A conforming generator MUST validate every status write against the graph — user, workflow, glue, transition button alike — and reject a move no edge declares, with a message naming both statuses. Enforcement therefore belongs to the layer every writer passes through (the generated persistence layer), never to the transition endpoints alone, which would leave every other writer unguarded. Where the status relation declares `init:`, a record MUST also be *created* in that status: entering the lifecycle anywhere else skips the graph rather than travelling it.
+A conforming generator MUST validate every status write against the graph — user, workflow, glue, transition button alike — and reject a move no edge declares, with a message naming both statuses. Enforcement therefore belongs to the layer every writer passes through (the generated persistence layer), never to the transition endpoints alone, which would leave every other writer unguarded. Where the status relation declares `init:`, a record MUST also be *created* in that status - with `init: { from, valueFrom }`, in the status its related record names, when it names one: entering the lifecycle anywhere else skips the graph rather than travelling it.
 :::
 
 ::: info Normative
