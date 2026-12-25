@@ -604,7 +604,10 @@ owning the record, or being the partner it belongs to, grants nothing. On a **wr
 ignores the submitted value and an update keeps the stored one — the rest of the write is
 legitimate and MUST NOT be refused for carrying a field that is not the caller's to set. Where
 the format records a field-level [history](/spec/lifecycle#history-the-change-trail), a restricted property's
-entries are withheld from a caller who may not read it. A derived value fed by a restricted field
+entries are withheld from a caller who may not read it. A list column over a record's child rows
+(`list: [name, skills.skill]`) is answered only to a caller who may read the child entity and the
+property shown and, for a to-one property, its target and the target's label; for any other caller
+it is absent or null, never an empty list, which means a record without children. A derived value fed by a restricted field
 (a [roll-up](/spec/totals#rollups-denormalised-parent-totals), an aggregated master total, a
 [keyed aggregate](/spec/totals#aggregates-keyed-cross-entity-totals)) inherits the same allow-list unless it
 declares its own — a sum of hidden figures is that figure one entity out. The generated UI SHOULD
