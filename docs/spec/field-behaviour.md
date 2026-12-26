@@ -196,11 +196,24 @@ A term is a default a person may overrule: an invoice is due the customer's days
 The first operand is a date field of the same entity. The second is the days: an integer field of the entity (`addDays(sentOn, graceDays)`), or an integer field of the record one of its to-one relations points at. Names are written as declared.
 
 - **In the form**, the due date appears as soon as the date and the customer are known and moves when either changes, before the save. Once the user enters a due date of their own it stays; emptying the field makes it follow again. A stored record whose due date equals the computed one still follows, any other date is the user's.
-- **On a write**, the field is filled only when it arrives empty: a create that leaves it out stores the computed date, and a date that is sent is stored as sent. An update that leaves the field out keeps the stored date, and computes one only for a record that holds none.
-- **A missing input** - no date, no customer, a customer without days - leaves the field as it is.
+- **On a write**, the field is filled only when it arrives empty: a create that leaves it out stores the computed date, and a date that is sent is stored as sent.
+- **On an update that leaves the field out** (or sends it empty), the stored date is kept while its inputs - the date and the days, or the relation the days are read through - are unchanged, and when it is the user's own: it differs from what the *stored* inputs give. Otherwise it was computed, and it is computed again.
+- **A missing input** - no date, no customer, a customer without days - computes nothing: a create leaves the field as it is, an update that empties an input empties a computed date with it, and a `required` date then refuses the write.
+- **A form that shows the date without previewing it** sends it empty when an input changed and the user did not set the date in this edit, so that the write decides.
+
+For a customer with 10 days:
+
+| Stored invoice | Stored due | Update | Due afterwards |
+| --- | --- | --- | --- |
+| 1 March | 11 March (computed) | date 1 April | 11 April |
+| 1 March | 11 March (computed) | date emptied | none |
+| 1 March | 20 March (the user's) | date 1 April | 20 March |
+| 1 March | any | date 1 April, due 5 April | 5 April |
+
+A date the user set that equals the computed one counts as computed. A change of the customer's days alone does not move a stored date.
 
 ::: info Normative
-`follows:` is valid on a `date` field, as `addDays(<date field>, <days>)`: the first operand another `date` field of the same entity, the second an integer field of the entity or `<to-one relation>.<integer field>`. Any other expression, an operand of another type, and `follows:` on the primary key, on a generated field, or beside `readOnly`, `aggregate`, a calculated expression or action, `dependsOn`, `defaultValue`, `stampOn` or `fixedAfterCreate` are authoring errors. A write MUST store the date plus the days when the field arrives empty and both inputs have a value, MUST NOT replace a date the caller sent, and on an update that leaves the field out MUST keep the stored date. The write's checks read the completed record. A generated form that edits the field MUST recompute it when an input changes while it is empty or holds the date the form last computed, and MUST NOT change it once it holds another date.
+`follows:` is valid on a `date` field, as `addDays(<date field>, <days>)`: the first operand another `date` field of the same entity, the second an integer field of the entity or `<to-one relation>.<integer field>`. Any other expression, an operand of another type, and `follows:` on the primary key, on a generated field, or beside `readOnly`, `aggregate`, a calculated expression or action, `dependsOn`, `defaultValue`, `stampOn` or `fixedAfterCreate` are authoring errors. A write MUST store the date plus the days when the field arrives empty and both inputs have a value, MUST NOT replace a date the caller sent, and on an update that leaves the field out MUST keep the stored date when neither input changed or when it differs from what the stored inputs give, and MUST otherwise store what the changed inputs give, or no date while one has no value. The write's checks read the completed record. A generated form that edits the field MUST recompute it when an input changes while it is empty or holds the date the form last computed, and MUST NOT change it once it holds another date. A generated form that shows the field without previewing it MUST send it empty on an update that changes an input, unless the user set the date in that edit.
 :::
 
 ## Document numbering
