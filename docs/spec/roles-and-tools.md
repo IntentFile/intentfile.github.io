@@ -88,6 +88,7 @@ tools:
     description: Reads one customer by its id.
     read: Customer
   - name: find_customers
+    title: Find customers
     description: Finds customers by their city, their country or a part of their name.
     search: Customer
     by: [city, country]
@@ -104,6 +105,7 @@ tools:
 | Key | Meaning |
 | --- | --- |
 | `name` | required - the tool's name: lower snake case, at most 64 characters, unique among the file's tools |
+| `title` | what a person reads for the tool where their assistant lists it or asks to use it - a few words, in the language of the application's people; absent, the `name` written as words |
 | `description` | required - what the tool answers and when to use it, written for the model that chooses it |
 | `read` | an entity of the file: the tool answers one of its records, found by its key |
 | `search` | an entity of the file: the tool answers a page of its records |
@@ -121,6 +123,8 @@ tools:
 | `date` | on an `aggregate` - the date or timestamp field a call's window of days narrows the records by |
 | `minGroup` | on an `aggregate` - the fewest records a group is answered with; a generator-defined minimum when absent |
 | `scope` | on an `aggregate` over an entity with a lifecycle - the stage whose records count: `live` when absent, as on a report |
+
+A tool is shown to a person too: an assistant lists the tools it may use and names the one it asks to use. `title` is what the person reads there, as `description` is what the model reads. Without it the title is the `name` written as words, the first one capitalised, so `find_customers` reads "Find customers", and an application that writes no title still shows none of its tools by a technical name. Where one connection offers the tools of several applications, the title also names the application, so two applications' tools of the same title are told apart.
 
 A tool is governed by the permission of what it does: a person who may read the entity or the report is offered a tool that reads it, a person who may make a change by hand a tool that proposes it, and nobody else is shown the tool or answered by it. A [`visibleTo`](/spec/field-behaviour#role-scoped-field-visibility-visibleto) rule holds inside a tool as it does on a page.
 
@@ -206,12 +210,16 @@ A `create` and an `update` tool MUST be offered only to a caller who may write t
 
 A tool answered by an `endpoint` is offered as its hand-written code declares it. A generator creates that code when it is missing, with the tool's `name` and `description`, and never rewrites it afterwards: when the code declares another description than the file, or no tool of that name, the generation reports it and leaves the code as it is.
 
+The title of an endpoint tool is the code's as well once the code exists: when the file declares a `title` and the code declares another one, or none, the generation reports it and leaves the code as it is.
+
 ::: info Normative
 A conforming generator MUST offer to an assistant exactly the tools the file declares, each under its `name` and with its `description`, and MUST offer none for a file without `tools:`. A tool answered by an `endpoint` is the exception to the description: it is offered as its hand-written code declares it; a generator MUST NOT overwrite that code once it exists, and MUST report a tool whose `name` that code does not declare or whose `description` it declares differently. `name` MUST match `[a-z][a-z0-9]*(_[a-z][a-z0-9]*)*`, be at most 64 characters and be unique among the file's tools; `description` MUST be present. A tool MUST declare exactly one of `read`, `search`, `aggregate`, `report`, `endpoint`, `create`, `update` and `action`; `by` and `text` MUST appear only on a `search`, and `fields` only on a `read`, a `search`, a `create` or an `update`. `read` and `search` MUST name an entity the file declares that is not an extension of another model's; `report` MUST name a report the file declares. Each entry of `by`, `text` and `fields` MUST name, once, a field or a to-one relation of the entity; a `text` entry MUST be a `string` or `text` field; a subset relation MUST NOT be listed in `by`. Each of these violations MUST be rejected at parse time.
 
 A `read` MUST answer one record found by its key, and a `search` a bounded page of records: those holding exactly the value given for each `by` argument and, when a `query` is given, containing it in at least one `text` member regardless of letter case. Both MUST answer the primary key of each record, whether `fields` names it or not, and the members `fields` lists, or every field and to-one relation not declared `tools: false` when it is absent, and no other member. A to-one relation in the answer of a `read` or a `search` MUST be accompanied by the label of its target, the one the application shows for that relation, in the caller's language where the label has translations. The label MUST be left out of the result and of its description when it is, or is built from, a member declared `tools: false`, in this file or in the target's own; it MUST be answered empty to a caller who may not read the target or the member it is labelled by. A subset relation has no label. A `report` tool MUST answer a bounded page of the report's rows.
 
 A member declared `tools: false` MUST NOT appear in the result of any tool nor in any description of a result given to an assistant; it MUST NOT be listed in `by`, `text` or `fields`; a report that reads it MUST NOT be offered as a tool; and a primary key MUST NOT be declared so. `tools: false` MUST NOT change what the application's own pages and API answer.
+
+A conforming generator MUST offer every tool with a title: its `title`, or, without one, its `name` split into words with the first letter of the first word capitalised. A `title` that is empty or blank MUST be rejected at parse time. Where the tools of several applications are offered together, each title MUST also name the application offering the tool. A `title` MUST NOT change the `name` a tool is called by. A tool answered by an `endpoint` is offered with the title its hand-written code declares, or its name as words when the code declares none; for code that exists, a generator MUST report a tool whose `title` in the file that code does not declare, and MUST NOT change the code.
 
 A `read`, a `search` and a `report` tool MUST be offered only to a caller who may read its entity or report: any other caller MUST NOT be shown the tool and MUST be refused when calling it by name. A member withheld from a caller by `visibleTo` MUST be withheld from that caller in a tool's result as well. A generator MUST NOT offer a tool whose call changes data.
 :::
