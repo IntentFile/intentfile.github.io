@@ -41,7 +41,7 @@ integrations:
       requestedAt: "{now}"
 ```
 
-The value forms are the ones [`notify`](/spec/notify#notifications) already resolves, deliberately borrowed rather than invented: a **literal**, a **direct field**, or a **one-hop `relation.field`** of a to-one relation, which the generated sender reads from the related record it loads once. `@config:KEY` reads the configuration, as it does in `url`.
+The value forms are the ones [`notify`](/spec/notify#notifications) already resolves, deliberately borrowed rather than invented, except that a payload value walks one relation only: a **literal**, a **direct field**, or a **one-hop `relation.field`** of a to-one relation, which the generated sender reads from the related record it loads once. `@config:KEY` reads the configuration, as it does in `url`.
 
 The **context tokens** are a closed set of four:
 

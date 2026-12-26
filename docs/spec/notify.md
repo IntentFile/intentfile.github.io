@@ -15,12 +15,12 @@ Email on an event of the axis above.
 notifications:
   - name: orderUpdated
     event: { onUpdate: Order }     # one event of the event axis
-    to: ops@example.com            # a literal, a direct field, or a one-hop relation.field
+    to: ops@example.com            # a literal, a direct field, or a relation path
     subject: "Order {id} for {customer.name}, total {total}"
     body: "The order changed."
 ```
 
-`to` and every `{placeholder}` resolve a literal, a direct field, or a one-hop `relation.field` of a to-one relation. `when:` supports a single `field ==|!= literal` guard. Multi-hop paths (`a.b.c`) are rejected with a clear message. Everything below about the shared notify block — `attach: print`, `forEach`, the failure semantics — applies to a `notifications[]` entry too.
+`to` and every `{placeholder}` resolve a literal, a direct field, or a **relation path**: a chain of to-one relations ending at a field of the last target, such as `customer.name` or `subscription.customer.name`. A cross-model relation may only be the last one of the chain. `when:` supports a single `field ==|!= literal` guard. A path that does not resolve is rejected when the file is read, naming the failing segment. Everything below about the shared notify block — `attach: print`, `forEach`, the failure semantics — applies to a `notifications[]` entry too.
 
 ## The notify block — and `attach: print`
 
@@ -49,7 +49,7 @@ A generator MUST seed the default-language catalog with every notify block's `su
 
 ```yaml
     notify:
-      to: Customer.email                 # literal / direct field / one-hop relation.field
+      to: Customer.email                 # literal / direct field / relation path
       subject: "Invoice {number}"        # {field} and {relation.field} interpolation
       body: "Dear {Customer.name}, please find invoice {number} attached."
       attach: print                      # render THIS record's print template and attach it
