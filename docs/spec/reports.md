@@ -202,8 +202,8 @@ dimensions through as `columns:` entries. The report's own `date`, `debit` and `
 union's columns and are left out. A member's `date:` may be `startOfYear(<field>)`, where the field
 is an integer: the row is dated the first day of that year. The opening columns then hold the
 register's rows dated before the window's From date, and opening + period = closing holds for every
-row. `correspondence:` and `cashAccounts:` are not combinable with a union, except `correspondence:` under
-`kind: ledger` (below).
+row. `cashAccounts:` is not combinable with a union; `correspondence:` is, under `kind: ledger` and
+`kind: balance` (below).
 
 An account card (`kind: ledger`) may read the same union. `account:` names a to-one column every member
 passes through, and every member needs a primary key. The register member marked `opening: true` (see
@@ -253,6 +253,38 @@ MUST map fields of the same type. A `kind: ledger` report over a union MAY decla
 exactly one member's `date:` is a path over a to-one relation of that member; it is null for the rows of
 every other member.
 :::
+
+The general ledger - `kind: balance` with `correspondence:` - reads the same union. Each posted line is split over
+the counter-accounts of its journal entry in proportion to their amounts, as over one source; a register row
+belongs to no entry, so its amounts stay whole in the row with an empty counter-account, where a line whose entry
+has nothing on the counter side is too. Each account's rows add up to the trial balance over the same union, and an
+account only the register knows is listed. As for the account card, exactly one member's `date:` hangs off a
+journal entry and every member needs a primary key. A member's `filter:` also narrows the counter side its lines
+are split over; the report's own `filter:` does not.
+
+```yaml
+reports:
+  - name: GeneralLedger
+    kind: balance
+    union:
+      - { source: JournalEntryItem, date: journalEntry.entryDate, debit: debit, credit: credit,
+          columns: { account: account } }
+      - { source: OpeningBalance, date: "startOfYear(year)", opening: true, debit: debit, credit: credit,
+          columns: { account: account } }
+    dimensions: [account.code]
+    correspondence: account.code
+```
+
+::: info Normative
+A `kind: balance` report over a union MAY declare `correspondence:` when exactly one member's `date:` is a path
+over a to-one relation of that member; every member MUST have a primary key. The rows of that member are
+allocated over the counter side of their entry as for a report over one source, and the rows of every other
+member MUST stay whole, in the row with a null counter-account. For every window the totals of each group of
+dimension values across its counter-accounts MUST equal those of the same report without `correspondence:`.
+`cashAccounts` over a union, and `correspondence:` under `kind: statement`, MUST be refused.
+:::
+
+The trial balance:
 
 ```yaml
 reports:
