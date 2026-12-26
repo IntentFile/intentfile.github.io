@@ -257,7 +257,8 @@ every other member.
 The general ledger - `kind: balance` with `correspondence:` - reads the same union. Each posted line is split over
 the counter-accounts of its journal entry in proportion to their amounts, as over one source; a register row
 belongs to no entry, so its amounts stay whole in the row with an empty counter-account, where a line whose entry
-has nothing on the counter side is too. Each account's rows add up to the trial balance over the same union, and an
+has nothing on the counter side is too. So is a line whose counter side cancels out, such as a credit and its
+reversal in one entry. Each account's rows add up to the trial balance over the same union, and an
 account only the register knows is listed. As for the account card, exactly one member's `date:` hangs off a
 journal entry and every member needs a primary key. A member's `filter:` also narrows the counter side its lines
 are split over; the report's own `filter:` does not.
@@ -279,7 +280,9 @@ reports:
 A `kind: balance` report over a union MAY declare `correspondence:` when exactly one member's `date:` is a path
 over a to-one relation of that member; every member MUST have a primary key. The rows of that member are
 allocated over the counter side of their entry as for a report over one source, and the rows of every other
-member MUST stay whole, in the row with a null counter-account. For every window the totals of each group of
+member MUST stay whole, in the row with a null counter-account. An amount whose counter side has no lines, or
+whose counter-side amounts total zero, MUST be kept whole, exactly once, in that row; the debit and the credit of a
+line MUST be allocated independently of each other. For every window the totals of each group of
 dimension values across its counter-accounts MUST equal those of the same report without `correspondence:`.
 `cashAccounts` over a union, and `correspondence:` under `kind: statement`, MUST be refused.
 :::
@@ -353,7 +356,7 @@ reports:
       - { code: N,   label: Net cash flow,           sum: [A, B, C] }
 ```
 
-On the cash basis a leaf line's accounts are counter-accounts: `periodCredit` is the cash received from them, `periodDebit` the cash paid to them. Each posting of an entry touching a cash account MUST be attributed its proportional share of that entry's cash movement over the **whole** counter side — the cash debited, spread over the entry's credit side by amount, and the cash credited, spread over its debit side. Over a balanced entry the non-cash shares then add up to exactly the entry's net cash movement, so **operating + investing + financing equals the change in the cash accounts' balance for the window**; a generator MUST preserve that reconciliation. A transfer between two cash accounts is no cash flow, and an entry touching no cash account contributes nothing. Only the `period*` measures are valid on the cash basis (a cash flow is a movement within the window), and `date` MUST reach the entry through a to-one relation (`<relation>.<field>`), since the cash an entry moved is a fact about the entry. Anything else is an authoring error.
+On the cash basis a leaf line's accounts are counter-accounts: `periodCredit` is the cash received from them, `periodDebit` the cash paid to them. Each posting of an entry touching a cash account MUST be attributed its proportional share of that entry's cash movement over the **whole** counter side — the cash debited, spread over the entry's credit side by amount, and the cash credited, spread over its debit side. Over a balanced entry the non-cash shares then add up to exactly the entry's net cash movement, so **operating + investing + financing equals the change in the cash accounts' balance for the window**; a generator MUST preserve that reconciliation. An entry whose debits and credits each total zero has no total to take a share of: there the other postings on the cash's own side cancel the cash, and each MUST be attributed its own amount with the sign turned (501 debit 5 against 411 debit -5 is 5 received from 411). A transfer between two cash accounts is no cash flow, and an entry touching no cash account contributes nothing. Only the `period*` measures are valid on the cash basis (a cash flow is a movement within the window), and `date` MUST reach the entry through a to-one relation (`<relation>.<field>`), since the cash an entry moved is a fact about the entry. Anything else is an authoring error.
 
 ### An opening register member
 
