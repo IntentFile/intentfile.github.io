@@ -130,6 +130,21 @@ A field value can be derived instead of entered:
 - { name: days, type: decimal, readOnly: true, calculatedOnCreate: "businessDaysBetween(FromDate, ToDate)" }
 ```
 
+A formula may call these functions:
+
+| Function | Result |
+| --- | --- |
+| `round(x)`, `round(x, n)` | `x` rounded half-up to a whole number, or to `n` decimals |
+| `abs(x)`, `ceil(x)`, `floor(x)` | the absolute value of `x`, `x` rounded up to a whole number, `x` rounded down to a whole number |
+| `min(a, ...)`, `max(a, ...)` | the lowest or the highest of any number of arguments |
+| `daysBetween(a, b)` | calendar days from `a` to `b` |
+| `businessDaysBetween(a, b)` | the Monday to Friday dates from `a` to `b`, both included |
+| `monthsBetween(a, b)` | whole calendar months from `a` to `b` |
+
+::: info Normative
+`min` and `max` MUST take every argument into account, in the stored value and in the live preview. A formula that calls a function with a number of arguments it does not take MUST be rejected when the application is generated, naming the entity, the field and the function.
+:::
+
 - **`calculatedActionOnCreate` / `calculatedActionOnUpdate`** — a server-side call-out for logic beyond an expression. The value names a hand-written component; the intent emits no code for it. It runs server-side only (no live preview) and takes precedence over an expression on the same slot. To reference it by simple name, declare `imports:` on the entity:
 
 ```yaml
