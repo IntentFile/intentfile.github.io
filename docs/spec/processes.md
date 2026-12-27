@@ -109,6 +109,12 @@ A branch and everything it reaches are off the linear chain (like decision targe
 
 Rules: at least two distinct `branches`, each a declared step other than the fork itself. `join` is valid only inside a branch, and no step may be named `join`. A branch must never route to `end` — the join would wait forever for a token that ended; end the process after the fork instead. A step may belong to only one branch: a step two concurrent tokens reach runs twice and still leaves the join waiting. A branch is entered through its fork only, so a branch converges on `join`, never on the fork's own `next` directly. A top-level fork declares `next` (a declared step or `end`); a **nested** fork may omit it, and then joins into its own enclosing join.
 
+A branch arrives at its join **once**, whichever of its ways the token takes: a decision that rejoins from both arms, an `expire`, `endOn` or `onError` route and a nested decision all count as that one arrival. The `then` chain of a `timeout` inside a branch runs beside its task - the timeout does not withdraw the task - so where it reaches the join it ends without counting as the branch's arrival, and it never routes back into a step the branch reaches anyway (that step would run twice). A timeout chain that waits for a person keeps the process open until that task is done.
+
+::: info Normative
+A conforming generator MUST make a join pass exactly when every branch of its fork has arrived once, whichever of its routes each branch took. The `then` chain of a `timeout` inside a branch MUST NOT count as that branch's arrival. A file whose timeout chain inside a branch routes to a step reachable from the branch without the timeout MUST be rejected.
+:::
+
 ### wait — park the process on a data event
 
 A `wait` step parks the process until an entity lifecycle event resumes it — a case waiting for a reply, a flow waiting for a payment, an order waiting for its goods receipt:
