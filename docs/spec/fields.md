@@ -133,6 +133,7 @@ stored value as text. Following such a link from a row MUST NOT also open the ro
 | `label:` | a stored, read-only display name (see [label](/spec/field-behaviour#label-a-stored-display-name)) |
 | `function:` | an explicit presentation role (see [function](/spec/field-behaviour#function-the-presentation-role)) |
 | `order:` | sequences form controls and list columns |
+| `orderBy:` | the default order of the rows in lists and pickers (see [row order](#row-order)) |
 | `duplicable:` | adds a *Duplicate* button that clones a document through the normal create path (see [what a copy does not carry over](#what-a-copy-does-not-carry-over)) |
 | `createItems:` | creating a record with a source document picked copies that document's lines (see [createItems](#createitems-a-plain-create-copies-the-sources-lines)) |
 | `imports:` | injects import lines into the generated data-access layer (pairs with calculated actions) |
@@ -152,6 +153,23 @@ By default the generated UI controls follow declaration order - all fields first
 ```
 
 Names match field / relation names (case-insensitive). A partial order is fine - any property not listed keeps its default position and is appended after the listed ones.
+
+### Row order
+
+`orderBy:` is the default order of the entity's rows, in its lists and in every picker that targets it:
+
+```yaml
+- name: Account
+  orderBy: [number]                                # ascending; a single term needs no list
+- name: SalesInvoice
+  orderBy: [{ field: date, dir: desc }, number]    # newest first, then by number
+```
+
+A term is a field or a to-one relation of the entity. Rows with equal values follow the primary key, ascending, and so does every row of an entity that declares no `orderBy:`. A page therefore means the same rows whichever of them were edited, and a client that reads a long list page by page gets every record once.
+
+::: info Normative
+The primary key, ascending, MUST be the last criterion of the order unless a term names it already, and MUST be the whole order of an entity without `orderBy:`; this holds for every paged read of the entity's rows, one sorted by the reader included.
+:::
 
 ### What a copy does not carry over
 
