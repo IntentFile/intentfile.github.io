@@ -281,6 +281,60 @@ Nearly every approval wants its decision's author and time on the record it deci
 A user task declaring `stamp` MUST, when it is completed by any path and as part of that completion, write the moment of completion into the `at` field and who completed the task into the `by` member of the process's trigger record: the completer's login into a string field, or, into a to-one relation, the record of the identity entity whose identity value is that login. A stamp that cannot be written MUST fail the completion. When no identity record maps to the completer, the relation MUST be left unchanged and the rest of the stamp written. The completer MUST be the one the implementation recorded at completion, never taken from the request's data. A `stamp` that is not a map naming `by`, `at` or both, any other key, a process without a trigger entity, a `by` that is neither a string field nor a to-one relation of the trigger record, a relation whose target declares no `identity`, an `at` that is not a timestamp field of the trigger record, and a `stamp` on a step that is not a user task MUST be reported as authoring errors.
 :::
 
+### forEach - a user task asked once per row
+
+A user task may be asked once per row of a related entity: `forEach` names an entity with a to-one relation to the trigger record, and every row that points at the record gives one task to the person it names. That is how an approval by several named people is written - two of the three people an order names must approve it - without one step per approver:
+
+```yaml
+entities:
+  - name: OrderApprover
+    fields:
+      - { name: id,        type: integer, primaryKey: true, generated: true }
+      - { name: decision,  type: string, length: 20, readOnly: true }
+      - { name: decidedAt, type: timestamp, readOnly: true }
+    relations:
+      - { name: Order,    kind: manyToOne, to: Order, composition: true, required: true }
+      - { name: Approver, kind: manyToOne, to: Employee, required: true }
+
+processes:
+  - name: OrderApproval
+    trigger: { onCreate: Order }
+    steps:
+      - { name: submit, kind: userTask, args: { assignee: personal, form: SubmitOrder } }
+      - name: approve
+        kind: userTask
+        args:
+          forEach: OrderApprover
+          assignee: { path: Approver, fallback: manager }   # walked from the row
+          form: ApproveOrder
+          stamp: { at: decidedAt }                          # written on the row
+          outcome: decision                                 # written on the row
+          completeWhen: { action: approve, count: 2 }
+          failWhen: { action: reject, count: 1 }
+      - { name: decide,   kind: decision,    args: { if: "approveResult == 'complete'", then: activate, else: refuse } }
+      - { name: activate, kind: serviceTask, args: { setRelationField: Status, value: APPROVED, next: end } }
+      - { name: refuse,   kind: serviceTask, args: { setRelationField: Status, value: REJECTED, next: end } }
+```
+
+| Key | Meaning |
+|---|---|
+| `forEach` | the entity whose rows are asked - those whose to-one relation points at the trigger record |
+| `via` | that relation, when the entity has several to the trigger entity |
+| `assignee` | a relation walk with its `fallback`, taken from the row |
+| `stamp` | as on any user task, written on the row |
+| `outcome` | a string field of the row, which receives the action the person chose |
+| `completeWhen` | when the step is complete: `all` (everybody has answered), `any` (somebody has), `{ action, count }` or `{ action, percent }`; without `action` a rule counts every answer |
+| `failWhen` | when the step has failed: `{ action, count }` or `{ action, percent }`; optional |
+| `sequential` | `true` asks one person after another, in the order of the rows; absent, everybody is asked at once |
+
+The rows are read when the step is reached. A row added later is not asked, so a process started by the creation of the record needs a step before this one in which the rows are entered. A row that is deleted while it waits takes its task with it and counts as not answered. One person named by several rows gets one task, and the answer is written on each of those rows. The step is decided as soon as a rule is met, and the tasks still open then disappear.
+
+How the step ended is the variable `<step>Result`, which the decisions after it test: `complete` when `completeWhen` was met, `failed` when `failWhen` was, and `exhausted` when everybody has answered - or there was nobody to ask - and neither was met.
+
+::: info Normative
+A user task declaring `forEach` MUST be offered once per person named by the rows of that entity whose relation - the only to-one relation of it to the trigger entity, or the one `via` names - points at the trigger record when the step is reached. A row whose `assignee` walk resolves to nobody MUST be offered to the `fallback` group on its own. Rows of the same person MUST give one task, whose answer is written on each of them. `stamp` and `outcome` MUST be written on the rows, as part of the completion. After each answer `failWhen` MUST be evaluated first and `completeWhen` second; a percentage is of the people asked, rounded up. When either is met the step MUST end and its remaining tasks MUST be withdrawn. `<step>Result` MUST be `complete`, `failed` or `exhausted` accordingly, and a step with no rows MUST be passed at once as `exhausted`. Answers given at the same time MUST all be counted, and the steps after the task MUST run once. A row deleted while its task waits MUST withdraw the task, unless the person has another row, and counts as asked and not answered. The same person MUST NOT answer one pass of the step twice. A separation from other steps applies to each person asked, and a step separated from this one MUST keep out everybody who answered it. A boundary timer, an `endOn` event and an abort act on the step as a whole. An implementation MAY limit the number of rows, and MUST then fail the step rather than ask a part of them. These MUST be reported as authoring errors: a `forEach` that names no entity of the model, or one with no such relation or several without a `via`; a process without a trigger entity; an `assignee` that is not a walk; a missing `completeWhen`; a rule with neither or both of `count` and `percent`, a `count` below 1, a `percent` outside 1 to 100, an `action` the form does not offer, or a `failWhen` without an action; an `outcome` that is not a string field of the row; `onClaim` / `onUnclaim` or a form with editable fields on such a step; a decision right after it that tests `action`, or one that compares `<step>Result` with another value; and `via`, `outcome`, `completeWhen`, `failWhen` or `sequential` without `forEach`.
+:::
+
 ## See also
 
 - [Declarative glue](/spec/glue) — event-driven glue (`wait`, `timeout`, triggers) is generated as integration code alongside the process.
