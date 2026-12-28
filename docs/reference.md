@@ -58,6 +58,7 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [`related`](/spec/relations#related) | a read-only register of the records referencing this entity, on its own page |
 | [`banners`](/spec/relations#banners) | an alert on the record page while a condition over the record, or over its latest or any related row, holds - with the action that resolves it; presentation only |
 | [`processes`](/spec/processes#processes-1) | workflows: user tasks, decisions, waits, boundary timers |
+| [`forEach` on a `wait`](/spec/processes#foreach-on-a-wait-the-answers-of-several) | waiting for the answers of several parties, one per row of a related entity, until enough have answered (`completeWhen`) or the time is up (`expire`); the outcome is `<step>Result` (`complete` / `exhausted`) |
 | [task assignment](/spec/processes#task-assignment) | route a user task to a role - or several, `assignee: [a, b]`, each a candidate group - the record owner, or a relation walk |
 | [`onClaim` / `onUnclaim`](/spec/processes#onclaim-onunclaim-hold-the-record-while-its-task-is-claimed) | on a user task: the status the trigger record holds while the task is claimed, and returns to when it is unclaimed |
 | [`endOn`](/spec/processes#endon-end-a-waiting-user-task-on-a-data-event) | on a user task: the data events (`onCreate` / `onUpdate` / `onTransition`, `via`, `when`) that end it while it waits, each continuing the flow at its own `next` |
