@@ -31,10 +31,15 @@ Money a kept status holds is not lost when the parent moves on. A parent moved f
 When the parent's status changes from a status the roll-up leaves alone into a status the roll-up may move from, and the sum selects `statusWhenFull` or `statusWhenPartial`, the roll-up MUST move the parent into the selected status without waiting for a change of a child, and MUST remember the status it displaced. A roll-up MUST NOT change the parent's status because the parent moved out of `statusWhenFull` or `statusWhenPartial`, nor move it out of them because the parent itself moved.
 :::
 
-Two roll-ups may move one status relation of a parent - payments and credit notes on an invoice's status - each with statuses of its own. Each leaves the statuses the other sets alone, as if its `statusKeeps` listed them: the roll-up that holds the status keeps it, and when it hands the status back the other moves the parent into the status its sum selects at once.
+Two or more roll-ups may move one status relation of a parent, such as payments and credit notes on an invoice's status, with statuses of their own or sharing one. They decide the status together, from the parent: each roll-up's sum against its capacity, and the status the parent held before them. A full band goes before a partial one, and among equals the roll-up declared first wins. When none is in its band, the earlier status comes back. The result is the same whichever child changed first.
 
 ::: info Normative
-A roll-up MUST NOT change the parent's status while it stands in `statusWhenFull` or `statusWhenPartial` of another roll-up on the same status relation of the same parent. When such a roll-up restores the status it displaced, the other roll-up MUST treat the change as a move of the parent out of a status it leaves alone. Two roll-ups on one status relation of one parent that share `statusWhenFull` or `statusWhenPartial` values MUST be rejected.
+When two or more roll-ups move the same status relation of the same parent, the parent's status MUST be one of these, in order:
+- the `statusWhenFull` of the first-declared roll-up whose sum is at or above its capacity and which does not leave the authored status alone (a roll-up whose own status the parent holds is never kept from its other one);
+- otherwise, the `statusWhenPartial` of the first-declared such roll-up whose sum is above zero;
+- otherwise, the authored status, the status the parent held before any of them moved it.
+
+The remembered status MUST hold only an authored status. A remembered value that is one of these roll-ups' statuses MUST be cleared and MUST NOT be restored.
 :::
 
 The summed field and the parent's columns may be counts as well as amounts - seats booked against a session's seat count, hours against an hour budget: `of`, `field`, `capacity` and `balance` may each be `integer`, `long` or decimal, in any combination, and the total, the balance, the capacity check and its refusal placeholders behave the same on all of them. A total is written in its column's type and compared with the stored value in that type, so a recompute that changes nothing writes nothing.
