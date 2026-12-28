@@ -31,6 +31,12 @@ Money a kept status holds is not lost when the parent moves on. A parent moved f
 When the parent's status changes from a status the roll-up leaves alone into a status the roll-up may move from, and the sum selects `statusWhenFull` or `statusWhenPartial`, the roll-up MUST move the parent into the selected status without waiting for a change of a child, and MUST remember the status it displaced. A roll-up MUST NOT change the parent's status because the parent moved out of `statusWhenFull` or `statusWhenPartial`, nor move it out of them because the parent itself moved.
 :::
 
+Two roll-ups may move one status relation of a parent - payments and credit notes on an invoice's status - each with statuses of its own. Each leaves the statuses the other sets alone, as if its `statusKeeps` listed them: the roll-up that holds the status keeps it, and when it hands the status back the other moves the parent into the status its sum selects at once.
+
+::: info Normative
+A roll-up MUST NOT change the parent's status while it stands in `statusWhenFull` or `statusWhenPartial` of another roll-up on the same status relation of the same parent. When such a roll-up restores the status it displaced, the other roll-up MUST treat the change as a move of the parent out of a status it leaves alone. Two roll-ups on one status relation of one parent that share `statusWhenFull` or `statusWhenPartial` values MUST be rejected.
+:::
+
 The summed field and the parent's columns may be counts as well as amounts - seats booked against a session's seat count, hours against an hour budget: `of`, `field`, `capacity` and `balance` may each be `integer`, `long` or decimal, in any combination, and the total, the balance, the capacity check and its refusal placeholders behave the same on all of them. A total is written in its column's type and compared with the stored value in that type, so a recompute that changes nothing writes nothing.
 
 Roll-ups are recompute-on-event (self-healing), so they are **eventually consistent, not transactionally exact** under heavy concurrency. The capacity check is the exception: it is decided against the children committed together with the write it judges, so two child writes that each fit alone but not together never both commit (a check gated on a child status is not covered).
