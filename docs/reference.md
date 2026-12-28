@@ -64,6 +64,7 @@ The quick lookup surface: one line and a minimal snippet per construct. For rule
 | [`stamp`](/spec/processes#stamp-who-completed-the-task-and-when-on-its-record) | on a user task: who completed the task (a login field or an identity relation) and when (a timestamp field), written on the trigger record |
 | [`abortOn`](/spec/processes#aborton-cancel-the-instance-on-a-terminal-status) | cancel the running instance when the document reaches a terminal status |
 | [`retry` / `onError`](/spec/processes#retry-onerror-a-steps-failure-is-part-of-the-model) | a declared retry cycle and an error route for a calling step, with `{error}` recording the final attempt's message on the record |
+| [`kind: forEach`](/spec/processes#kind-foreach-a-chain-of-steps-run-once-per-row) | a step running a chain of steps once per row of a related entity, each row with failures, retries and tasks of its own; the outcome is `<step>Result` (`complete` / `exhausted`) |
 | [`function: Attachment` / `Snapshot`](/spec/field-behaviour#attachments-and-snapshots) | a Files panel / immutable versioned printed copies |
 | [`share`](/spec/field-behaviour#share-an-issued-document-through-a-link) | hands a record's issued copy to a reader without an account through a random, revocable, optionally expiring link; opt-in per entity |
 | [`share.expiry`](/spec/field-behaviour#share-an-issued-document-through-a-link) | the life of a share link read from the record it is created on - the first `{ when, days }` entry the record meets, `expiresAfterDays` otherwise |
