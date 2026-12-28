@@ -23,6 +23,14 @@ The lock also covers the entity's **composition children**. A child declares no 
 ::: info Normative
 A generator MUST refuse a user create, update or delete of a composition child whose master is currently immutable, unless that child declares `locksWithMaster: false`. The refusal MUST cover every user surface it generates, not only the affordances it renders — permitting the write through a different door undoes the lock as surely as removing it. It MUST NOT extend to system / workflow writes, which are what corrects an immutable record.
 :::
+
+### immutableInPeriod — a record's place in time
+
+`immutableInPeriod: { period: <Register>, date: <own date field> }` freezes a record for WHEN it falls: while the register row covering its date is closed, nothing dated there may be created, changed or deleted. Unlike `immutableWhen`, the lock also follows the record's date when something moves it.
+
+::: info Normative
+A write that changes the guarded date MUST be refused when the date it leaves or the date it takes falls inside a closed period, whoever makes it - a user's update, a transition's prompted value, a workflow step, a system write. A write that leaves the guarded date as it is - a status move, a value of another field, a derived total - MUST NOT be refused by a closed period. The check and the write MUST commit together, so a period closed between them refuses the move.
+:::
 ## lifecycle — the legal status graph
 
 Everything else about statuses is stated one edge at a time: `init:` says where a record starts, a [`transitions`](/spec/transitions-and-postings#transitions-guarded-status-flips) button guards the flips a user performs *through that button*, a workflow step sets a status, a [check](/spec/checks#checks-declarative-validations) files a rejected record in another. Nowhere does the file say which moves are legal *at all* — so any writer that is not a transition button (a workflow branch, a glue action, an API call) can move a document from any status to any other, and nothing notices.
