@@ -355,6 +355,12 @@ reports:
 
 On the cash basis a leaf line's accounts are counter-accounts: `periodCredit` is the cash received from them, `periodDebit` the cash paid to them. Each posting of an entry touching a cash account MUST be attributed its proportional share of that entry's cash movement over the **whole** counter side — the cash debited, spread over the entry's credit side by amount, and the cash credited, spread over its debit side. Over a balanced entry the non-cash shares then add up to exactly the entry's net cash movement, so **operating + investing + financing equals the change in the cash accounts' balance for the window**; a generator MUST preserve that reconciliation. A transfer between two cash accounts is no cash flow, and an entry touching no cash account contributes nothing. Only the `period*` measures are valid on the cash basis (a cash flow is a movement within the window), and `date` MUST reach the entry through a to-one relation (`<relation>.<field>`), since the cash an entry moved is a fact about the entry. Anything else is an authoring error.
 
+A line without an account is neither a cash line nor a counter-account, so the cash it faces is attributed to no line, and the statement then no longer equals the change in cash.
+
+::: info Normative
+When a line's `account` may be empty - it is read through a to-one relation of the source, or is a field of the source, that is not required - a conforming generator MUST tell the author, naming the report, that cash facing a line without an account is attributed to no line. The statement MUST still be generated.
+:::
+
 ### An opening register member
 
 A member of an opening-balance register (a union member whose `date:` is `startOfYear(<field>)`) may

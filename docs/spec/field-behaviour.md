@@ -622,5 +622,8 @@ an empty list is rejected rather than read as "no restriction"; the primary key,
 the figure); a restricted field cannot be a [`label`](#label-a-stored-display-name) token. A
 **report** over a restricted field is a warning, not a rejection — a report carries no field-level
 scoping, so the author is told which report re-serves which figure and scopes the report's own
-roles accordingly. `sensitive` and `visibleTo` are independent and compose: the first is about a
+roles accordingly. A to-one relation a report shows - named alone among its dimensions, columns or
+correspondence, or ending a `relation.relation` dimension - is shown by the label of its target, so the report reads that label: a restricted label is warned about, and
+an export value taken from that column is withheld from a caller who may not read it. A relation
+compared by its key reads no label. `sensitive` and `visibleTo` are independent and compose: the first is about a
 surface, the second about a role. A relation (a foreign key) cannot be restricted this way.
